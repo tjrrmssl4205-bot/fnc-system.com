@@ -783,7 +783,7 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, async (req, res) => {
 });
 
 // ---------- TBM 휴대폰 자동로그인 (등록키) ----------
-// 관리자가 구역별 등록 QR(링크)을 발급하면, 파트장 휴대폰은 그 키로만 "오늘 자기 구역 TBM"을 읽고 저장할 수 있습니다.
+// 관리자 또는 해당 센터 계정이 구역별 등록 QR(링크)을 발급하면, 파트장 휴대폰은 그 키로만 "오늘 자기 구역 TBM"을 읽고 저장할 수 있습니다.
 const crypto = require("crypto");
 const TBM_ZONE_NAME = { sang: "상온", jang: "냉장", dong: "냉동", ya: "야간" };
 const devStmt = {
@@ -795,18 +795,21 @@ const devStmt = {
   touch: P("UPDATE tbm_devices SET lastUsedAt = ? WHERE code = ?"),
   getOne: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date = ? AND zone = ?"),
 };
-app.get("/api/tbm-dev/:center", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/tbm-dev/:center", requireAuth, async (req, res) => {
+  if (!(await checkOffdayAccess(req, res, req.params.center))) return;
   res.json(await devStmt.listCenter.all(req.params.center));
 });
-app.post("/api/tbm-dev/:center/:zone", requireAuth, requireAdmin, async (req, res) => {
+app.post("/api/tbm-dev/:center/:zone", requireAuth, async (req, res) => {
   const { center, zone } = req.params;
+  if (!(await checkOffdayAccess(req, res, center))) return;
   if (!TBM_ZONES.includes(zone)) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
   await devStmt.revokeZone.run(center, zone); // 재발급 시 이전 휴대폰 등록은 무효
   const code = crypto.randomBytes(18).toString("hex");
   await devStmt.insert.run(code, center, zone, new Date().toISOString(), req.user.name || req.user.id);
   res.json({ ok: true, code });
 });
-app.delete("/api/tbm-dev/:center/:zone", requireAuth, requireAdmin, async (req, res) => {
+app.delete("/api/tbm-dev/:center/:zone", requireAuth, async (req, res) => {
+  if (!(await checkOffdayAccess(req, res, req.params.center))) return;
   await devStmt.revokeZone.run(req.params.center, req.params.zone);
   res.json({ ok: true });
 });
