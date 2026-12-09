@@ -35,7 +35,7 @@
   .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .kpi{background:var(--card-alt);border-radius:10px;padding:12px 14px}
   .kpi .l{font-size:12px;color:var(--sub)}.kpi .v{font-size:26px;font-weight:800;margin-top:2px}
-  .zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .zc{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:#fff;cursor:pointer}
   .zc.bad{border:2px solid var(--orange)}.zc.none{background:var(--gray-bg)}
   .zc.sel{outline:3px solid var(--accent);outline-offset:1px}
@@ -124,6 +124,22 @@ const Z=[
   '약 드신 분, 두통 있는 분 말해 주세요. 출입문 앞 얼음 보이면 바로 치우고 알립니다.',
   '컨디션 안 좋은 분 손 들어 주세요. 냉동실 깊이 들어갈 땐 옆 사람에게 말하고 들어갑니다.',
   '몸 이상 있으면 작업 중에라도 바로 말합니다. 방한장갑·방한화 젖었으면 바로 바꿉니다.']},
+ {k:'dpick',n:'냉동피킹',eq:'롤테이너 · 승강기 · 감금벨 · EPT',pp:'방한복 · 방한장갑 · 방한화',m:[
+  '어젯밤 잠 충분히 주무셨습니까? 손발 시리거나 몸 으슬으슬한 분 말해 주세요. 방한복 3종 착용 확인합니다.',
+  '혈압·심장 안 좋은 분, 오늘 어지러운 분 계십니까? 몸이 굳으면 참지 말고 나와서 녹이고 들어갑니다.',
+  '감기·몸살 있는 분 말해 주세요. 언 박스는 미끄러우니 두 손으로 잡고, 랙에 발 올리지 않습니다.',
+  '손끝 감각 없는 분 계십니까? 방한장갑 젖었으면 바로 바꿉니다. 피킹장 바닥 얼음 보이면 치우고 알립니다.',
+  '약 드신 분, 두통 있는 분 말해 주세요. 승강기 앞에서는 문이 완전히 열린 뒤 들어갑니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 냉동실 깊이 들어갈 땐 옆 사람에게 말하고, 감금벨 위치 확인합니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 롤테이너는 손잡이만 잡고 앞이 보이게 끕니다.']},
+ {k:'pick1',n:'1층피킹',eq:'지게차 · EPT · 롤테이너 · 리프트',pp:'안전모 · 안전화 · 보온 장갑',m:[
+  '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분 지금 말해 주세요. 콜드존 바닥 젖은 곳은 뛰지 않습니다.',
+  '손목·허리 아픈 분 계십니까? 아프면 참지 말고 말해 주세요. 안전화 착용 확인합니다.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 소리 나면 멈추고 운전자와 눈 맞춘 뒤 움직입니다.',
+  '감기 기운·손 시린 분 계십니까? 보온 장갑 젖으면 바로 갈아 낍니다.',
+  '약 드신 분, 어지러운 분 말해 주세요. 피킹은 셀 번호·규격·소비기한까지 확인합니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 통로에 롤테이너 세워 두지 않습니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 롤테이너 사이에 손 넣지 않고 손잡이만 잡습니다.']},
  {k:'ya',n:'야간',eq:'지게차 · EPT · 롤테이너 · 승강기',pp:'방한복 · 안전화 · 안전모',m:[
   '낮에 충분히 주무셨습니까? 졸리거나 멍한 분 지금 말해 주세요. 졸음이 제일 위험합니다.',
   '몸 안 좋은 분, 약 드신 분 계십니까? 야간은 사고 나면 발견이 늦으니 꼭 말해 주세요.',
@@ -235,7 +251,7 @@ function dash(){
   const rate=upto?Math.round(full/upto*100):0,mx=Math.max(1,...days.map(x=>x.n));
   const is=issues(d,Z.map(z=>z.k));
   return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+'</div><div class="t">오늘 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
-  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / 4</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 4구역 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
+  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 전 구역 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="눌러서 입력·수정"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
     '<div class="who">'+(x&&x._at?'진행 '+esc(x.leader||'-')+' · 저장 '+esc(x._by||'')+' '+new Date(x._at).toTimeString().slice(0,5):'기록 없음')+'</div></div>'}).join('')+'</div>'+
@@ -332,7 +348,7 @@ function daySection(D,d){
     tbl([row([cell('일시',{w:1500,h:1,c:1}),cell(dt.getFullYear()+'. '+(dt.getMonth()+1)+'. '+dt.getDate()+' ('+W[dt.getDay()]+')'+tm,{w:3450}),cell('장소',{w:1500,h:1,c:1}),cell(centerName(center),{w:3450})]),row([cell('오늘 주제',{w:1500,h:1,c:1}),cell(tp[0]+' — '+tp[1],{w:8400,span:3})])],[1500,3450,1500,3450]),gap(),
     tbl([row(['구역','인원','건강상태','장비 점검','보호구','진행자'].map((t,i)=>cell(t,{w:[1400,1200,1650,1650,1650,2350][i],h:1,c:1}))),...zr,row([cell('합계',{w:1400,h:1,c:1}),cell(tot+'명',{w:1200,c:1,b:1}),cell('',{w:7300,span:4})],420)],[1400,1200,1650,1650,1650,2350]),gap(),
     tbl([row([cell('구역',{w:1400,h:1,c:1}),cell('항목',{w:2000,h:1,c:1}),cell('이상 내용 및 조치',{w:6500,h:1,c:1})]),...(is.length?is.map(i=>row([cell(i.z,{w:1400,c:1}),cell(i.c,{w:2000,c:1}),cell(i.a,{w:6500})],400)):[row([cell('이상 없음',{w:9900,span:3,c:1})],400)])],[1400,2000,6500]),gap(),
-    tbl([row([cell('전달 멘트',{w:1500,h:1,c:1}),cell(Z.map(z=>z.n+' : '+mentOf(z,d)).join('\n'),{w:8400,sz:18})]),row([cell('구호',{w:1500,h:1,c:1}),cell('안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!',{w:8400})]),row([cell('실시 사진',{w:1500,h:1,c:1}),cell('',{w:8400})],3600)],[1500,8400])
+    tbl([row([cell('전달 멘트',{w:1500,h:1,c:1}),cell(Z.map(z=>z.n+' : '+mentOf(z,d)).join('\n'),{w:8400,sz:18})]),row([cell('구호',{w:1500,h:1,c:1}),cell('안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!',{w:8400})]),row([cell('실시 사진',{w:1500,h:1,c:1}),cell('',{w:8400})],2600)],[1500,8400])
   ]};
 }
 async function word(dates,name){
