@@ -178,7 +178,7 @@ const W='일월화수목금토';
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const TODAY=ymd(new Date());
-const doyOf=s=>{const d=new Date(s+'T00:00');return Math.round((d-new Date(d.getFullYear(),0,1))/864e5)};
+const doyOf=s=>{const [y,m,d]=s.split('-').map(Number);return Math.floor((Date.UTC(y,m-1,d)-Date.UTC(2026,0,5))/(7*864e5))+520}; /* 주 단위(월요일 시작)로 주제·멘트 변경 */
 const topicOf=s=>TP[doyOf(s)%TP.length];
 const mentOf=(z,s)=>z.m[doyOf(s)%z.m.length];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -193,7 +193,7 @@ async function api(path,opts){opts=opts||{};const res=await fetch(BACKEND_URL+pa
 const setStatus=t=>{document.getElementById('status').textContent=t};
 
 let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false;
-let day=TODAY,rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
+let day=(()=>{const t=new Date();t.setDate(t.getDate()-((t.getDay()+6)%7));return ymd(t)})(),rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
 try{myZone=localStorage.getItem('fnc_tbm_zone')||null}catch(e){}
 const cur=(d,k)=>((rec[d]||{})[k])||null;
 const done=x=>!!x&&C.every(c=>x[c.k]);
@@ -254,12 +254,14 @@ function dash(){
   const upto=m===TODAY.slice(0,7)?+TODAY.slice(8):last;
   let full=0;const cat={h:0,e:0,p:0};const days=[];
   for(let i=1;i<=last;i++){const ds=m+'-'+pad(i),r=rec[ds]||{};const xs=Z.map(z=>r[z.k]);
-    if(i<=upto&&Z.every(z=>done(r[z.k])))full++;
     let n=0,b=0;xs.forEach(x=>{if(x){n+=+x.n||0;b+=bads(x);C.forEach(c=>{if(x[c.k]==='b')cat[c.k]++})}});days.push({i,ds,n,b})}
-  const rate=upto?Math.round(full/upto*100):0,mx=Math.max(1,...days.map(x=>x.n));
+  let wks=0;for(let i=1;i<=upto;i++){if(new Date(y,mm-1,i).getDay()!==1)continue;wks++;
+    const span=[];for(let k=i;k<i+7&&k<=last;k++)span.push(m+'-'+pad(k));
+    if(Z.every(z=>span.some(ds=>done((rec[ds]||{})[z.k]))))full++}
+  const rate=wks?Math.round(full/wks*100):0,mx=Math.max(1,...days.map(x=>x.n));
   const is=issues(d,Z.map(z=>z.k));
-  return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+'</div><div class="t">오늘 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
-  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 전 구역 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
+  return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+' · 매주 월요일 TBM'+'</div><div class="t">이번 주 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
+  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="눌러서 입력·수정"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
     '<div class="who">'+(x&&x._at?'진행 '+esc(x.leader||'-')+' · 저장 '+esc(x._by||'')+' '+new Date(x._at).toTimeString().slice(0,5):'기록 없음')+'</div></div>'}).join('')+'</div>'+
@@ -284,7 +286,7 @@ function leaderView(){
   if(!myZone)return '<div class="card"><h2>내 담당 구역을 고르세요</h2><div class="sub" style="margin-bottom:12px">한 번 고르면 다음부터 바로 내 구역 화면이 열립니다.</div><div class="pick">'+Z.map(z=>'<button data-pz="'+z.k+'">'+z.n+'</button>').join('')+'</div></div>';
   const z=Z.find(q=>q.k===myZone),tp=topicOf(TODAY);
   if(tab==='log')return logView();
-  return '<div class="banner"><div class="d">'+dlabel(TODAY)+' · '+z.n+' 담당</div><div class="t">오늘 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
+  return '<div class="banner"><div class="d">'+dlabel(TODAY)+' · '+z.n+' 담당</div><div class="t">이번 주 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
    '<div class="card">'+checkForm(TODAY,z)+'<div class="shout">안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!</div><h2>단톡 보고</h2><pre id="rep">'+esc(report(TODAY,[z.k]))+'</pre><button class="primary" data-cp="mine">보고 내용 복사</button><div class="msg" id="cmsg"></div></div>'+
    '<button data-pz="" style="background:none;border:0;color:var(--sub);text-decoration:underline;font-weight:400">담당 구역 바꾸기</button>';
 }
@@ -353,7 +355,7 @@ function daySection(D,d){
   const is=issues(d,Z.map(z=>z.k));
   return {properties:{page:{size:{width:11906,height:16838},margin:{top:700,bottom:600,left:1003,right:1003}}},children:[
     tbl([row([cell('TBM 실시 기록부',{w:6300,nb:1,sz:34,b:1,c:1}),cell('작성',{w:1200,h:1,c:1}),cell('확인',{w:1200,h:1,c:1}),cell('소장',{w:1200,h:1,c:1})]),row([cell(centerName(center),{w:6300,nb:1,c:1}),cell('',{w:1200}),cell('',{w:1200}),cell('',{w:1200})],700)],[6300,1200,1200,1200]),gap(),
-    tbl([row([cell('일시',{w:1500,h:1,c:1}),cell(dt.getFullYear()+'. '+(dt.getMonth()+1)+'. '+dt.getDate()+' ('+W[dt.getDay()]+')'+tm,{w:3450}),cell('장소',{w:1500,h:1,c:1}),cell(centerName(center),{w:3450})]),row([cell('오늘 주제',{w:1500,h:1,c:1}),cell(tp[0]+' — '+tp[1],{w:8400,span:3})])],[1500,3450,1500,3450]),gap(),
+    tbl([row([cell('일시',{w:1500,h:1,c:1}),cell(dt.getFullYear()+'. '+(dt.getMonth()+1)+'. '+dt.getDate()+' ('+W[dt.getDay()]+')'+tm,{w:3450}),cell('장소',{w:1500,h:1,c:1}),cell(centerName(center),{w:3450})]),row([cell('이번 주 주제',{w:1500,h:1,c:1}),cell(tp[0]+' — '+tp[1],{w:8400,span:3})])],[1500,3450,1500,3450]),gap(),
     tbl([row(['구역','인원','건강상태','장비 점검','보호구','진행자'].map((t,i)=>cell(t,{w:[1400,1200,1650,1650,1650,2350][i],h:1,c:1}))),...zr,row([cell('합계',{w:1400,h:1,c:1}),cell(tot+'명',{w:1200,c:1,b:1}),cell('',{w:7300,span:4})],360)],[1400,1200,1650,1650,1650,2350]),gap(),
     tbl([row([cell('구역',{w:1400,h:1,c:1}),cell('항목',{w:2000,h:1,c:1}),cell('이상 내용 및 조치',{w:6500,h:1,c:1})]),...(is.length?is.map(i=>row([cell(i.z,{w:1400,c:1}),cell(i.c,{w:2000,c:1}),cell(i.a,{w:6500})],340)):[row([cell('이상 없음',{w:9900,span:3,c:1})],400)])],[1400,2000,6500]),gap(),
     tbl([row([cell('전달 멘트',{w:1500,h:1,c:1}),cell(Z.map(z=>z.n+' : '+mentOf(z,d)).join('\n'),{w:8400,sz:17})]),row([cell('구호',{w:1500,h:1,c:1}),cell('안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!',{w:8400})]),row([cell('실시 사진',{w:1500,h:1,c:1}),cell('',{w:8400})],1800)],[1500,8400])
