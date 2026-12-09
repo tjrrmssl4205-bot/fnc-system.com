@@ -735,7 +735,7 @@ app.delete("/api/offday/:center/:month", requireAuth, async (req, res) => {
 
 // ---------- TBM (작업 전 안전점검) ----------
 // 관리자는 모든 센터·모든 날짜, 일반 계정은 본인 담당 센터의 오늘(한국시간) 기록만 저장할 수 있습니다.
-const TBM_ZONES = ["sang", "jang", "dong", "dpick", "pick1", "ya"];
+const TBM_ZONES = ["inb", "sang", "jang", "dong", "dpick", "pick1", "ya"];
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const tbmStmt = {
   listMonth: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date LIKE ? ORDER BY date ASC"),
@@ -785,7 +785,7 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, async (req, res) => {
 // ---------- TBM 휴대폰 자동로그인 (등록키) ----------
 // 관리자 또는 해당 센터 계정이 구역별 등록 QR(링크)을 발급하면, 파트장 휴대폰은 그 키로만 "오늘 자기 구역 TBM"을 읽고 저장할 수 있습니다.
 const crypto = require("crypto");
-const TBM_ZONE_NAME = { sang: "상온", jang: "냉장", dong: "냉동", dpick: "냉동피킹", pick1: "1층피킹", ya: "야간" };
+const TBM_ZONE_NAME = { inb: "입고", sang: "상온", jang: "냉장", dong: "냉동", dpick: "냉동피킹", pick1: "1층피킹", ya: "야간" };
 const devStmt = {
   insert: P("INSERT INTO tbm_devices (code, center, zone, createdAt, createdBy, revoked) VALUES (?, ?, ?, ?, ?, 0)"),
   revokeZone: P("UPDATE tbm_devices SET revoked = 1 WHERE center = ? AND zone = ? AND revoked = 0"),
