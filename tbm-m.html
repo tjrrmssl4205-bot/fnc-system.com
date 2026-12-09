@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1F2A44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TBM">
+<title>TBM 안전점검</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#141b2d;--mut:#5c6478;--line:#dfe3ea;--navy:#1F2A44;--mint:#d9f2ec;--mintk:#085041;--or:#E86A1F;--orb:#fdeee4;--ork:#8a3a0c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:560px;margin:0 auto;padding-bottom:40px}
+button,input{font:inherit;color:inherit}
+header{background:var(--navy);color:#fff;padding:18px 18px 16px}
+header .d{font-size:14px;opacity:.75}
+header h1{margin:2px 0 10px;font-size:23px;line-height:1.2}
+.topic{background:#ffffff14;border-radius:10px;padding:10px 12px;font-size:15px;line-height:1.5}
+.topic b{color:#ffb98c}
+main{padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.ment{background:var(--mint);color:var(--mintk);border-radius:12px;padding:12px 14px;line-height:1.6;margin-bottom:12px}
+.ck h3{margin:0;font-size:17px}.ck .hint{font-size:13px;color:var(--mut);margin:2px 0 10px}
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tg button{min-height:50px;border-radius:10px;border:1.5px solid var(--line);background:none;font-size:17px;cursor:pointer}
+.tg button.g{background:var(--mint);border-color:#2BB39A;color:var(--mintk);font-weight:700}
+.tg button.b{background:var(--orb);border-color:var(--or);color:var(--ork);font-weight:700}
+.act{width:100%;margin-top:10px;min-height:46px;border-radius:10px;border:1.5px solid var(--or);padding:0 12px;font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.num{display:flex;align-items:center;gap:6px}
+.num button{width:46px;height:46px;border-radius:10px;border:1.5px solid var(--line);background:none;font-size:22px}
+.num input{width:66px;height:46px;text-align:center;border-radius:10px;border:1.5px solid var(--line);font-size:19px;font-weight:700}
+.leader{width:150px;min-height:46px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font-size:16px}
+.shout{background:var(--navy);color:#fff;border-radius:12px;padding:14px;text-align:center;font-size:17px;font-weight:700;line-height:1.5;margin-bottom:12px}
+.copy{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--or);color:#fff;font-size:17px;font-weight:700;cursor:pointer}
+pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
+.st{font-size:13px;text-align:center;color:var(--mut);padding:6px 0 0}
+.ok{color:#0F6E56}.bad{color:#B33A12}
+.big{text-align:center;padding:40px 20px;line-height:1.7}
+button:focus-visible,input:focus-visible{outline:3px solid #2BB39A;outline-offset:2px}
+</style></head><body><div class="wrap">
+<header><div class="d" id="hd">불러오는 중…</div><h1 id="ttl">TBM 안전점검</h1><div class="topic" id="topic"></div></header>
+<main id="main"></main>
+</div>
+<script>
+const ZONES=[
+ {k:'sang',n:'상온',eq:'지게차 · EPT · 대차 · 랙',pp:'안전모 · 안전화 · 장갑',m:[
+  '어젯밤 잠 충분히 주무셨습니까? 잠 부족하거나 몸 안 좋은 분은 지금 말해 주세요. 안전모·안전화 착용 확인합니다.',
+  '오늘 허리·어깨·무릎 아픈 분 계십니까? 아프면 참지 말고 말해 주세요. 랙 위로는 올라가지 않습니다.',
+  '약 드시고 나오신 분 계십니까? 어지러우면 바로 말해 주세요. 통로는 보행로로만 다닙니다.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 지나갈 땐 멈춰서 보고 갑니다.',
+  '두통·어지럼 있는 분 계십니까? 바닥 누유·물기는 보이면 바로 닦고 알립니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 비상구·소화기 앞에는 아무것도 두지 않습니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 안전모 턱끈까지 채웠는지 옆 사람 확인해 주세요.']},
+ {k:'jang',n:'냉장',eq:'지게차 · EPT · 롤테이너 · 리프트',pp:'안전모 · 안전화 · 보온 장갑',m:[
+  '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분은 지금 말해 주세요. 냉장은 바닥이 젖어 있으니 뛰지 않습니다.',
+  '감기 기운이나 손발 시린 분 계십니까? 보온 장갑 젖으면 바로 갈아 낍니다.',
+  '오늘 허리·손목 아픈 분 계십니까? 아프면 참지 말고 말해 주세요. 안전화 착용 확인합니다.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 소리 나면 멈추고 눈 맞춘 뒤 움직입니다.',
+  '약 드신 분, 어지러운 분 말해 주세요. 파손품·물기는 보이면 바로 치웁니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 롤테이너는 손잡이만 잡고 앞이 보이게 끕니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 통로에 롤테이너 세워 두지 않습니다.']},
+ {k:'dong',n:'냉동',eq:'지게차 · EPT · 감금벨 · 승강기',pp:'방한복 · 방한장갑 · 방한화',m:[
+  '어젯밤 잠 충분히 주무셨습니까? 혈압·심장 안 좋은 분, 오늘 어지러운 분 말해 주세요. 방한복 3종 착용합니다.',
+  '손발 감각 둔하거나 몸이 으슬으슬한 분 계십니까? 추우면 참지 말고 나와서 녹이고 들어갑니다.',
+  '감기·몸살 있는 분 계십니까? 오늘은 냉동실 오래 있지 않게 배치하겠습니다.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 냉동실 감금벨 위치 다들 아시죠? 문 닫히면 감금벨부터 누릅니다.',
+  '약 드신 분, 두통 있는 분 말해 주세요. 출입문 앞 얼음 보이면 바로 치우고 알립니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 냉동실 깊이 들어갈 땐 옆 사람에게 말하고 들어갑니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 방한장갑·방한화 젖었으면 바로 바꿉니다.']},
+ {k:'ya',n:'야간',eq:'지게차 · EPT · 롤테이너 · 승강기',pp:'방한복 · 안전화 · 안전모',m:[
+  '낮에 충분히 주무셨습니까? 졸리거나 멍한 분 지금 말해 주세요. 졸음이 제일 위험합니다.',
+  '몸 안 좋은 분, 약 드신 분 계십니까? 야간은 사고 나면 발견이 늦으니 꼭 말해 주세요.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 지나갈 땐 멈춰서 보고 갑니다.',
+  '손발 시린 분 계십니까? 냉동실 들어갈 땐 옆 사람에게 말하고 방한복 꼭 입습니다.',
+  '허리·무릎 아픈 분 말해 주세요. 롤테이너는 한 번에 하나씩, 앞이 보이게 끕니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 승강기에는 롤테이너만 싣고 사람은 같이 타지 않습니다.',
+  '작업 중에 졸리거나 몸 이상 있으면 바로 쉬고 알립니다. 조명 꺼진 구역은 불 켜고 작업합니다.']}
+];
+const C=[
+ {k:'h',n:'건강상태',hint:'잠 부족 · 통증·약 복용 · 음주 해당자 확인',ph:'조치 예) 김○○ 운전 제외, 경작업 배치'},
+ {k:'e',n:'장비 점검리스트',hint:null,ph:'조치 예) 6호기 운행 중지, 정비 요청'},
+ {k:'p',n:'보호구 착용',hint:null,ph:'조치 예) 안전모 지급 후 착용'}
+];
+const TP=[
+ ['건강체크','어젯밤 5시간 못 주무신 분, 몸 아프거나 약 드신 분, 어제 술 드신 분 말해 주세요.'],
+ ['보호구','안전모·안전화·장갑 착용 확인합니다. 냉동은 방한복 3종까지. 옆 사람 서로 봐 주세요.'],
+ ['보행','보행자는 보행로로만. 교차로·출입문 앞에서는 멈춰서 지게차·EPT 확인 후 건넙니다.'],
+ ['장비 운전','음주·수면 부족이면 장비 운전 안 합니다. 타기 전 브레이크·포크·경적기 확인합니다.'],
+ ['미끄럼','바닥 물기·얼음·랩 조각 보이면 그 자리에서 치웁니다. 뛰지 않습니다.'],
+ ['한랭','추위는 참는 게 아닙니다. 손발 감각 없으면 바로 나와서 녹이고 들어갑니다.'],
+ ['통증','허리·어깨·손목 아프면 참지 말고 말해 주세요. 말해야 배치를 바꿀 수 있습니다.'],
+ ['정리정돈','통로·비상구 앞에 파렛트·롤테이너 두지 않습니다. 쓴 자리는 바로 치웁니다.'],
+ ['비상','소화기·비상구·감금벨 위치를 눈으로 한 번 확인하고 들어갑니다.'],
+ ['사고 보고','다치거나 부딪히면 작아도 바로 파트장에게 말합니다. 숨기면 더 큰 사고가 됩니다.']
+];
+const BACKEND_URL='https://fnc-system-com.onrender.com/api';
+const W='일월화수목금토',pad=n=>String(n).padStart(2,'0');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const doyOf=s=>{const d=new Date(s+'T00:00');return Math.round((d-new Date(d.getFullYear(),0,1))/864e5)};
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+/* 등록 링크(#k=코드)로 들어오면 키를 저장하고 주소에서 지움 */
+(function(){const m=location.hash.match(/k=([0-9a-f]{36})/);if(m){ls('fnc_tbm_key',m[1]);history.replaceState(null,'',location.pathname)}})();
+const KEY=ls('fnc_tbm_key');
+let info=null,x=null,timer=null,Z=null;
+const main=document.getElementById('main');
+function api(method,body){return fetch(BACKEND_URL+'/tbm-m/today',{method,headers:Object.assign({'X-TBM-Key':KEY||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+function noKey(msg){document.getElementById('hd').textContent='FnC 물류센터';document.getElementById('topic').style.display='none';
+  main.innerHTML='<div class="card big"><b style="font-size:18px">'+esc(msg)+'</b><br><span style="color:var(--mut);font-size:15px">소장님께 받은 <b>TBM 등록 QR</b>을 휴대폰 카메라로 한 번만 찍어 주세요.<br>그다음부터는 이 화면이 자동으로 열립니다.</span></div>'}
+const done=()=>x&&C.every(c=>x[c.k]);
+const bads=()=>x?C.filter(c=>x[c.k]==='b').length:0;
+function report(){const dt=new Date(info.date+'T00:00'),tp=TP[doyOf(info.date)%TP.length];
+  let t='['+(dt.getMonth()+1)+'/'+dt.getDate()+'('+W[dt.getDay()]+') '+info.zoneName+' TBM]\n주제 : '+tp[0]+'\n· '+info.zoneName+' '+(+x.n||0)+'명 '+(done()?(bads()?'이상 '+bads():'양호'):'미체크')+(x.leader?' ('+x.leader+')':'')+'\n';
+  const is=C.filter(c=>x[c.k]==='b');if(is.length){t+='[이상·조치]\n';is.forEach(c=>t+='- '+c.n+' : '+(x[c.k+'a']||'조치 미기재')+'\n')}else t+='이상 없음\n';return t.trim()}
+function setSt(t,cls){const s=document.getElementById('st');if(s){s.textContent=t;s.className='st '+(cls||'')}}
+function save(){clearTimeout(timer);setSt('저장 중…');timer=setTimeout(async()=>{
+  try{const r=await api('PUT',{data:x});const j=await r.json().catch(()=>({}));
+    if(r.status===401){ls('fnc_tbm_key',null);noKey(j.error||'등록이 해제되었습니다');return}
+    setSt(r.ok?'서버 저장됨 · '+new Date().toTimeString().slice(0,5):(j.error||'저장 실패'),r.ok?'ok':'bad');
+  }catch(e){setSt('저장 실패 · 인터넷 연결을 확인하세요','bad')}timer=null},600)}
+function render(){
+  const z=Z,m=z.m[doyOf(info.date)%z.m.length];
+  main.innerHTML='<div class="ment">"'+m+'"</div>'+C.map(c=>{const v=x[c.k],hint=c.hint||(c.k==='e'?z.eq:z.pp);
+    return '<div class="card ck"><h3>'+c.n+'</h3><div class="hint">'+hint+'</div><div class="tg"><button data-c="'+c.k+'" data-v="g" class="'+(v==='g'?'g':'')+'">양호</button><button data-c="'+c.k+'" data-v="b" class="'+(v==='b'?'b':'')+'">이상</button></div>'+
+    (v==='b'?'<input class="act" data-a="'+c.k+'" value="'+esc(x[c.k+'a'])+'" placeholder="'+c.ph+'">':'')+'</div>'}).join('')+
+  '<div class="card"><div class="row"><h3 style="margin:0;font-size:17px">참석 인원</h3><div class="num"><button data-d="-1" aria-label="인원 빼기">−</button><input inputmode="numeric" id="n" value="'+(+x.n||0)+'" aria-label="인원"><button data-d="1" aria-label="인원 더하기">+</button></div></div>'+
+  '<div class="row" style="margin-top:12px"><h3 style="margin:0;font-size:17px">진행자</h3><input class="leader" id="ld" value="'+esc(x.leader)+'" placeholder="이름"></div></div>'+
+  '<div class="shout">안전모 OK! 지게차 조심!<br>오늘도 무사고! 좋아, 좋아, 좋아!</div>'+
+  '<div class="card"><h3 style="margin:0;font-size:17px">단톡 보고</h3><pre id="rep">'+esc(report())+'</pre><button class="copy" id="cp">보고 내용 복사</button><div class="st" id="st">입력하면 자동으로 서버에 저장됩니다</div></div>';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!x)return;
+  if(b.dataset.c){x[b.dataset.c]=x[b.dataset.c]===b.dataset.v?'':b.dataset.v;render();save();return}
+  if(b.dataset.d){x.n=Math.max(0,(+x.n||0)+(+b.dataset.d));render();save();return}
+  if(b.id==='cp'){navigator.clipboard.writeText(report()).then(()=>setSt('복사됨 · 단톡에 붙여넣기 하세요','ok')).catch(()=>setSt('위 글을 길게 눌러 복사하세요'))}
+});
+document.addEventListener('input',e=>{const t=e.target;if(!x)return;
+  if(t.dataset.a)x[t.dataset.a+'a']=t.value;else if(t.id==='n')x.n=Math.max(0,parseInt(t.value)||0);else if(t.id==='ld')x.leader=t.value;else return;
+  document.getElementById('rep').textContent=report();save()});
+async function boot(){
+  if(!KEY){noKey('등록되지 않은 휴대폰입니다');return}
+  try{const r=await api('GET');const j=await r.json().catch(()=>({}));
+    if(r.status===401){ls('fnc_tbm_key',null);noKey(j.error||'등록이 해제되었습니다');return}
+    if(!r.ok){main.innerHTML='<div class="card big">'+esc(j.error||'불러오지 못했습니다')+'</div>';return}
+    info=j;Z=ZONES.find(z=>z.k===j.zone);x=Object.assign({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:ls('fnc_tbm_leader')||''},j.data||{});
+    const dt=new Date(j.date+'T00:00'),tp=TP[doyOf(j.date)%TP.length];
+    document.getElementById('hd').textContent=(dt.getMonth()+1)+'월 '+dt.getDate()+'일 ('+W[dt.getDay()]+') · '+j.centerName;
+    document.getElementById('ttl').textContent=j.zoneName+' TBM';
+    document.getElementById('topic').innerHTML='<b>오늘 주제 · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
+    render();
+  }catch(e){main.innerHTML='<div class="card big">서버에 연결하지 못했습니다.<br>잠시 후 다시 열어 주세요.<br><span style="font-size:13px;color:var(--mut)">(처음 여는 시간대에는 서버가 깨어나는 데 30초쯤 걸릴 수 있습니다)</span></div>'}
+}
+window.addEventListener('beforeunload',()=>{if(x&&x.leader)ls('fnc_tbm_leader',x.leader)});
+/* 날짜가 바뀐 뒤 다시 열면 새로 불러오기 */
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&info){const n=new Date(),t=n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());if(t!==info.date)location.reload()}});
+boot();
+</script></body></html>
