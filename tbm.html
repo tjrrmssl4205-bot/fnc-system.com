@@ -168,7 +168,7 @@ function goLogin(){try{localStorage.removeItem('fnc_token')}catch(e){}location.h
 async function api(path,opts){opts=opts||{};const res=await fetch(BACKEND_URL+path,{...opts,headers:authHeaders(!!opts.body)});if(res.status===401){goLogin();throw new Error('auth')}return res}
 const setStatus=t=>{document.getElementById('status').textContent=t};
 
-let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false;
+let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false;
 let day=TODAY,rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
 try{myZone=localStorage.getItem('fnc_tbm_zone')||null}catch(e){}
 const cur=(d,k)=>((rec[d]||{})[k])||null;
@@ -213,7 +213,7 @@ function copyRep(d,keys){const m=document.getElementById('cmsg');navigator.clipb
 
 /* ---------- 체크 화면 ---------- */
 function checkForm(d,z){
-  const x=cur(d,z.k)||blank(),ro=!isAdmin&&d!==TODAY;
+  const x=cur(d,z.k)||blank(),ro=!isSuper&&d!==TODAY;
   return '<div class="ment">"'+mentOf(z,d)+'"</div>'+C.map(c=>{const v=x[c.k],hint=c.hint||(c.k==='e'?z.eq:z.pp);
     return '<div class="ck"><h3>'+c.n+'</h3><div class="hint">'+hint+'</div><div class="tg"><button '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-c="'+c.k+'" data-v="g" class="'+(v==='g'?'on-g':'')+'">양호</button><button '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-c="'+c.k+'" data-v="b" class="'+(v==='b'?'on-b':'')+'">이상</button></div>'+
     (v==='b'?'<input class="act" '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-a="'+c.k+'" value="'+esc(x[c.k+'a'])+'" placeholder="'+c.ph+'">':'')+'</div>'}).join('')+
@@ -380,23 +380,23 @@ async function boot(){
   if(!localStorage.getItem('fnc_token')){goLogin();return}
   try{const [mr,cr]=await Promise.all([api('/users/me'),api('/daily/config')]);me=await mr.json();const cfg=cr.ok?await cr.json():null;centers=(cfg&&cfg.centers)||[]}
   catch(e){if(e.message!=='auth')setStatus('서버에 연결하지 못했습니다.');return}
-  isAdmin=me.role==='admin';
+  isSuper=me.role==='admin';isAdmin=true; /* 센터 계정도 자기 센터 대시보드·휴대폰 등록 사용 (파트장은 tbm-m.html 사용) */
   const badge=document.getElementById('centerBadge'),sel=document.getElementById('centerSelect'),di=document.getElementById('dateInput');
-  if(isAdmin){
+  if(isSuper){
     sel.innerHTML=centers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.hidden=false;
     center=(pendingCenter&&centers.some(c=>c.id===pendingCenter))?pendingCenter:(centers.find(c=>c.id==='dongseoul')||centers[0]||{}).id;
     sel.value=center;sel.addEventListener('change',()=>{center=sel.value;editZone=null;loadCenter()});
-    di.hidden=false;di.value=day;di.max=TODAY;tab='dash';
   }else{
     badge.hidden=false;center=me.centerId;
     if(!center){setStatus('담당 센터가 지정되지 않았습니다. 일일보고현황에서 담당 센터를 먼저 선택하세요.');return}
   }
+  di.hidden=false;di.value=day;di.max=TODAY;tab='dash';
   await loadCenter();
 }
 window.addEventListener('message',e=>{
   if(!e.data||e.data.type!=='fnc-set-center')return;
   if(!me){pendingCenter=e.data.centerId;return}
-  if(!isAdmin||!centers.some(c=>c.id===e.data.centerId))return;
+  if(!isSuper||!centers.some(c=>c.id===e.data.centerId))return;
   center=e.data.centerId;document.getElementById('centerSelect').value=center;editZone=null;loadCenter();
 });
 if(new URLSearchParams(location.search).get('embedded')==='1')document.body.classList.add('is-embedded');
