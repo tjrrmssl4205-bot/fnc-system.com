@@ -350,6 +350,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         휴무 계획표
       </a></li>
+      <li><a href="#" onclick="switchPanel(event,'tbm')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        TBM 안전점검
+      </a></li>
       <li><a href="#" onclick="switchPanel(event,'cost')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 14l4-4 3 3 5-6"/></svg>
         물류비계산
@@ -440,6 +444,19 @@
         style="width:100%;min-height:1100px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
     </div>
 
+    <!-- TBM 안전점검 -->
+    <div class="content-panel" data-panel="tbm" data-scope="app">
+      <div class="main-header">
+        <div><h2>TBM 안전점검</h2><div class="sub">작업 전 건강상태 · 장비(지게차·EPT) · 보호구 체크 · 구역별 인원 · 기록부 Word 출력</div></div>
+        <a href="tbm.html" target="_blank" class="go-btn" style="text-decoration:none;">
+          새 창에서 크게 보기
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M7 17L17 7M7 7h10v10"/></svg>
+        </a>
+      </div>
+      <iframe id="tbmEmbedFrame-app" src="" data-src="tbm.html?embedded=1" title="TBM 안전점검" loading="lazy"
+        style="width:100%;min-height:1500px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
+    </div>
+
     <!-- 물류비계산 -->
     <div class="content-panel" data-panel="cost" data-scope="app">
       <div class="main-header">
@@ -517,6 +534,10 @@
       <li><a href="#" onclick="switchPanel(event,'offday')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         휴무 계획표
+      </a></li>
+      <li><a href="#" onclick="switchPanel(event,'tbm')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        TBM 안전점검
       </a></li>
       <li><a href="#" onclick="switchPanel(event,'cost')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 14l4-4 3 3 5-6"/></svg>
@@ -610,6 +631,19 @@
       </div>
       <iframe id="offdayEmbedFrame-app-admin" src="" data-src="offday.html?embedded=1" title="월별 휴무 계획표" loading="lazy"
         style="width:100%;min-height:1100px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
+    </div>
+
+    <!-- TBM 안전점검 -->
+    <div class="content-panel" data-panel="tbm" data-scope="app-admin">
+      <div class="main-header">
+        <div><h2>TBM 안전점검</h2><div class="sub">작업 전 건강상태 · 장비(지게차·EPT) · 보호구 체크 · 구역별 인원 · 기록부 Word 출력</div></div>
+        <a href="tbm.html" target="_blank" class="go-btn" style="text-decoration:none;">
+          새 창에서 크게 보기
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M7 17L17 7M7 7h10v10"/></svg>
+        </a>
+      </div>
+      <iframe id="tbmEmbedFrame-app-admin" src="" data-src="tbm.html?embedded=1" title="TBM 안전점검" loading="lazy"
+        style="width:100%;min-height:1500px;border:1px solid var(--border);border-radius:var(--radius);background:#fff;"></iframe>
     </div>
 
     <div class="content-panel" data-panel="cost" data-scope="app-admin">
@@ -753,7 +787,7 @@
 
   // 일일보고현황 메뉴 안에 '센터 일일 마감보고' 툴을 그대로 임베드 (로그인 토큰이 준비된 후에만 로드)
   function loadDailyEmbed(){
-    ['dailyEmbedFrame-app', 'dailyEmbedFrame-app-admin', 'offdayEmbedFrame-app', 'offdayEmbedFrame-app-admin'].forEach(id => {
+    ['dailyEmbedFrame-app', 'dailyEmbedFrame-app-admin', 'offdayEmbedFrame-app', 'offdayEmbedFrame-app-admin', 'tbmEmbedFrame-app', 'tbmEmbedFrame-app-admin'].forEach(id => {
       const f = document.getElementById(id);
       if (f && !f.getAttribute('src')) f.setAttribute('src', f.dataset.src);
     });
@@ -770,15 +804,15 @@
   }
   document.getElementById('adminCenterSelect')?.addEventListener('change', e => {
     const centerId = e.target.value;
-    ['dailyEmbedFrame-app-admin', 'offdayEmbedFrame-app-admin'].forEach(fid => {
+    ['dailyEmbedFrame-app-admin', 'offdayEmbedFrame-app-admin', 'tbmEmbedFrame-app-admin'].forEach(fid => {
       const frame = document.getElementById(fid);
       if(frame && frame.contentWindow){
         frame.contentWindow.postMessage({ type: 'fnc-set-center', centerId }, '*');
       }
     });
-    // 지금 보고 있는 메뉴가 휴무 계획표면 그대로 두고, 아니면 일일보고현황으로 이동
-    const offdayActive = document.querySelector('.content-panel[data-scope="app-admin"][data-panel="offday"].active');
-    if(!offdayActive) goToAdminDailyPanel();
+    // 지금 보고 있는 메뉴가 휴무 계획표·TBM이면 그대로 두고, 아니면 일일보고현황으로 이동
+    const stayActive = document.querySelector('.content-panel[data-scope="app-admin"][data-panel="offday"].active, .content-panel[data-scope="app-admin"][data-panel="tbm"].active');
+    if(!stayActive) goToAdminDailyPanel();
   });
 
   // ---------- 게시판 ----------
