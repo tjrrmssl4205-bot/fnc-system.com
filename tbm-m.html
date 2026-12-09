@@ -120,7 +120,7 @@ const TP=[
 const BACKEND_URL='https://fnc-system-com.onrender.com/api';
 const W='일월화수목금토',pad=n=>String(n).padStart(2,'0');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const doyOf=s=>{const d=new Date(s+'T00:00');return Math.round((d-new Date(d.getFullYear(),0,1))/864e5)};
+const doyOf=s=>{const [y,m,d]=s.split('-').map(Number);return Math.floor((Date.UTC(y,m-1,d)-Date.UTC(2026,0,5))/(7*864e5))+520}; /* 주 단위(월요일 시작)로 주제·멘트 변경 */
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
 /* 등록 링크(#k=코드)로 들어오면 키를 저장하고 주소에서 지움 */
 (function(){const m=location.hash.match(/k=([0-9a-f]{36})/);if(m){ls('fnc_tbm_key',m[1]);history.replaceState(null,'',location.pathname)}})();
@@ -168,7 +168,7 @@ async function boot(){
     const dt=new Date(j.date+'T00:00'),tp=TP[doyOf(j.date)%TP.length];
     document.getElementById('hd').textContent=(dt.getMonth()+1)+'월 '+dt.getDate()+'일 ('+W[dt.getDay()]+') · '+j.centerName;
     document.getElementById('ttl').textContent=j.zoneName+' TBM';
-    document.getElementById('topic').innerHTML='<b>오늘 주제 · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
+    document.getElementById('topic').innerHTML='<b>이번 주 주제 · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
     render();
   }catch(e){main.innerHTML='<div class="card big">서버에 연결하지 못했습니다.<br>잠시 후 다시 열어 주세요.<br><span style="font-size:13px;color:var(--mut)">(처음 여는 시간대에는 서버가 깨어나는 데 30초쯤 걸릴 수 있습니다)</span></div>'}
 }
