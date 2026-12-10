@@ -192,7 +192,7 @@ function goLogin(){try{localStorage.removeItem('fnc_token')}catch(e){}location.h
 async function api(path,opts){opts=opts||{};const res=await fetch(BACKEND_URL+path,{...opts,headers:authHeaders(!!opts.body)});if(res.status===401){goLogin();throw new Error('auth')}return res}
 const setStatus=t=>{document.getElementById('status').textContent=t};
 
-let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false;
+let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false,isPartner=false;
 let day=(()=>{const t=new Date();t.setDate(t.getDate()-((t.getDay()+6)%7));return ymd(t)})(),rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
 try{myZone=localStorage.getItem('fnc_tbm_zone')||null}catch(e){}
 const cur=(d,k)=>((rec[d]||{})[k])||null;
@@ -237,7 +237,7 @@ function copyRep(d,keys){const m=document.getElementById('cmsg');navigator.clipb
 
 /* ---------- 체크 화면 ---------- */
 function checkForm(d,z){
-  const x=cur(d,z.k)||blank(),ro=!isSuper&&d!==TODAY;
+  const x=cur(d,z.k)||blank(),ro=isPartner||(!isSuper&&d!==TODAY);
   return '<div class="ment">"'+mentOf(z,d)+'"</div>'+C.map(c=>{const v=x[c.k],hint=c.hint||(c.k==='e'?z.eq:z.pp);
     return '<div class="ck"><h3>'+c.n+'</h3><div class="hint">'+hint+'</div><div class="tg"><button '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-c="'+c.k+'" data-v="g" class="'+(v==='g'?'on-g':'')+'">양호</button><button '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-c="'+c.k+'" data-v="b" class="'+(v==='b'?'on-b':'')+'">이상</button></div>'+
     (v==='b'?'<input class="act" '+(ro?'disabled ':'')+'data-z="'+z.k+'" data-a="'+c.k+'" value="'+esc(x[c.k+'a'])+'" placeholder="'+c.ph+'">':'')+'</div>'}).join('')+
@@ -263,7 +263,7 @@ function dash(){
   return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+' · 매주 월요일 TBM'+'</div><div class="t">이번 주 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
   '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
-    return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="눌러서 입력·수정"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
+    return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="'+(isPartner?'':'눌러서 입력·수정')+'"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
     '<div class="who">'+(x&&x._at?'진행 '+esc(x.leader||'-')+' · 저장 '+esc(x._by||'')+' '+new Date(x._at).toTimeString().slice(0,5):'기록 없음')+'</div></div>'}).join('')+'</div>'+
   (editZone?'<div class="card"><h2>'+Z.find(z=>z.k===editZone).n+' 입력·수정 (관리자)</h2>'+checkForm(d,Z.find(z=>z.k===editZone))+'<button data-ez="">닫기</button></div>':'')+
   '<div class="two"><div class="card"><h2>'+mm+'월 일별 참석 인원 <span class="sub" style="font-weight:400">· 주황 = 이상 있었던 날</span></h2><div class="bars">'+days.map(x=>'<div class="'+(x.ds===d?'today':'')+'" title="'+x.i+'일 '+x.n+'명'+(x.b?' · 이상 '+x.b:'')+'"><span class="'+(x.b?'x':'')+'" style="height:'+Math.round(x.n/mx*100)+'%"></span><i>'+(x.i%5===1||x.ds===d?x.i:'')+'</i></div>').join('')+'</div></div>'+
@@ -293,7 +293,7 @@ function leaderView(){
 
 function render(){
   const app=document.getElementById('app');
-  const tabs=isAdmin?[['dash','대시보드'],['log','월간 기록'],['dev','파트장 휴대폰 등록']]:(myZone?[['chk','오늘 체크'],['log','내 구역 기록']]:[]);
+  const tabs=isAdmin?(isPartner?[['dash','대시보드'],['log','월간 기록']]:[['dash','대시보드'],['log','월간 기록'],['dev','파트장 휴대폰 등록']]):(myZone?[['chk','오늘 체크'],['log','내 구역 기록']]:[]);
   if(!tabs.some(t=>t[0]===tab))tab=tabs.length?tabs[0][0]:'';
   app.innerHTML=(tabs.length?'<div class="tabs">'+tabs.map(t=>'<button data-tab="'+t[0]+'" class="'+(tab===t[0]?'a':'')+'">'+t[1]+'</button>').join('')+'</div>':'')+
     (isAdmin?(tab==='log'?logView():tab==='dev'?devView():dash()):leaderView());
@@ -378,7 +378,7 @@ document.addEventListener('click',async e=>{
   if(ds.iss){devAct('iss',ds.iss);return}
   if(ds.rev){devAct('rev',ds.rev);return}
   if(ds.cplink){navigator.clipboard.writeText(ds.cplink).then(()=>{document.getElementById('dmsg').textContent='링크 복사됨'}).catch(()=>{});return}
-  if(ds.ez!==undefined){editZone=ds.ez&&ds.ez!==editZone?ds.ez:null;render();return}
+  if(ds.ez!==undefined){if(isPartner)return;editZone=ds.ez&&ds.ez!==editZone?ds.ez:null;render();return}
   if(ds.pz!==undefined){myZone=ds.pz||null;try{localStorage.setItem('fnc_tbm_zone',myZone||'')}catch(er){}tab='chk';render();return}
   const d=isAdmin?day:TODAY;
   if(ds.c){const x=edit(d,ds.z);x[ds.c]=x[ds.c]===ds.v?'':ds.v;save(d,ds.z);render();return}
@@ -406,7 +406,7 @@ async function boot(){
   if(!localStorage.getItem('fnc_token')){goLogin();return}
   try{const [mr,cr]=await Promise.all([api('/users/me'),api('/daily/config')]);me=await mr.json();const cfg=cr.ok?await cr.json():null;centers=(cfg&&cfg.centers)||[]}
   catch(e){if(e.message!=='auth')setStatus('서버에 연결하지 못했습니다.');return}
-  isSuper=me.role==='admin';isAdmin=true; /* 센터 계정도 자기 센터 대시보드·휴대폰 등록 사용 (파트장은 tbm-m.html 사용) */
+  isSuper=me.role==='admin';isPartner=me.role==='partner';isAdmin=true; /* 센터 계정도 자기 센터 대시보드·휴대폰 등록 사용 (파트장은 tbm-m.html 사용) */
   const badge=document.getElementById('centerBadge'),sel=document.getElementById('centerSelect'),di=document.getElementById('dateInput');
   if(isSuper){
     sel.innerHTML=centers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.hidden=false;

@@ -401,6 +401,16 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ ok: false, error: "세션이 만료되었습니다. 다시 로그인해주세요." });
   }
 }
+// 권한: admin(관리자) / general(일반·센터) / partner(소속사·협력업체: 일일보고현황·TBM 조회 전용)
+function normRole(role) {
+  return role === "admin" ? "admin" : role === "partner" ? "partner" : "general";
+}
+function denyPartner(req, res, next) {
+  if (req.user && req.user.role === "partner") {
+    return res.status(403).json({ ok: false, error: "협력업체(소속사) 계정은 조회만 할 수 있습니다." });
+  }
+  next();
+}
 function requireAdmin(req, res, next) {
   if (!req.user || req.user.role !== "admin") {
     return res.status(403).json({ ok: false, error: "관리자만 접근할 수 있습니다." });
@@ -441,7 +451,7 @@ app.post("/api/users", requireAuth, requireAdmin, async (req, res) => {
     return res.status(409).json({ ok: false, error: "이미 존재하는 센터 ID입니다." });
   }
   const hash = bcrypt.hashSync(password, 10);
-  await stmt.insertUser.run(id, hash, name, centerName || "", role === "admin" ? "admin" : "general", centerId || null, new Date().toISOString());
+  await stmt.insertUser.run(id, hash, name, centerName || "", normRole(role), centerId || null, new Date().toISOString());
   res.json({ ok: true });
 });
 
@@ -453,7 +463,7 @@ app.put("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
   const { password, name, centerName, role, centerId } = req.body || {};
   const newName = name || existing.name;
   const newCenter = centerName != null ? centerName : existing.centerName;
-  const newRole = role === "admin" ? "admin" : "general";
+  const newRole = role ? normRole(role) : existing.role;
   const newCenterId = centerId !== undefined ? (centerId || null) : existing.centerId;
   const newHash = password ? bcrypt.hashSync(password, 10) : existing.passwordHash;
 
@@ -495,7 +505,7 @@ app.get("/api/posts", requireAuth, async (req, res) => {
   res.json(await stmt.listPosts.all());
 });
 
-app.post("/api/posts", requireAuth, async (req, res) => {
+app.post("/api/posts", requireAuth, denyPartner, async (req, res) => {
   const { category, title, attachmentName, attachmentType, attachmentData } = req.body || {};
   if (!title) {
     return res.status(400).json({ ok: false, error: "제목을 입력하세요." });
@@ -529,7 +539,7 @@ app.get("/api/posts/:id/attachment", requireAuth, async (req, res) => {
   res.send(buffer);
 });
 
-app.delete("/api/posts/:id", requireAuth, async (req, res) => {
+app.delete("/api/posts/:id", requireAuth, denyPartner, async (req, res) => {
   const post = await stmt.getPostById.get(req.params.id);
   if (!post) return res.status(404).json({ ok: false, error: "게시글을 찾을 수 없습니다." });
   if (req.user.role !== "admin" && post.authorId !== req.user.id) {
@@ -642,7 +652,7 @@ app.get("/api/daily/entries", requireAuth, async (req, res) => {
 });
 
 // 항목 저장(업서트): body = { center, date, ...entry필드 }
-app.post("/api/daily/entries", requireAuth, async (req, res) => {
+app.post("/api/daily/entries", requireAuth, denyPartner, async (req, res) => {
   const { center, date, ...entry } = req.body || {};
   if (!center || !date) {
     return res.status(400).json({ ok: false, error: "center와 date는 필수입니다." });
@@ -654,7 +664,7 @@ app.post("/api/daily/entries", requireAuth, async (req, res) => {
 });
 
 // 항목 삭제
-app.delete("/api/daily/entries/:center/:date", requireAuth, async (req, res) => {
+app.delete("/api/daily/entries/:center/:date", requireAuth, denyPartner, async (req, res) => {
   await stmt.deleteDailyEntry.run(req.params.center, req.params.date);
   res.json({ ok: true });
 });
@@ -670,7 +680,7 @@ app.get("/api/daily/config", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/daily/config", requireAuth, async (req, res) => {
+app.post("/api/daily/config", requireAuth, denyPartner, async (req, res) => {
   const payload = req.body;
   if (!payload || typeof payload !== "object") {
     return res.status(400).json({ ok: false, error: "invalid JSON body" });
@@ -708,7 +718,7 @@ app.get("/api/offday/:center", requireAuth, async (req, res) => {
   }));
 });
 
-app.put("/api/offday/:center/:month", requireAuth, async (req, res) => {
+app.put("/api/offday/:center/:month", requireAuth, denyPartner, async (req, res) => {
   const { center, month } = req.params;
   if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: "월 형식이 올바르지 않습니다." });
   if (!(await checkOffdayAccess(req, res, center))) return;
@@ -725,7 +735,7 @@ app.put("/api/offday/:center/:month", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete("/api/offday/:center/:month", requireAuth, async (req, res) => {
+app.delete("/api/offday/:center/:month", requireAuth, denyPartner, async (req, res) => {
   const { center, month } = req.params;
   if (!MONTH_RE.test(month)) return res.status(400).json({ ok: false, error: "월 형식이 올바르지 않습니다." });
   if (!(await checkOffdayAccess(req, res, center))) return;
@@ -769,7 +779,7 @@ app.get("/api/tbm/:center", requireAuth, async (req, res) => {
     return { date: r.date, zone: r.zone, data, updatedAt: r.updatedAt, updatedBy: r.updatedBy };
   }));
 });
-app.put("/api/tbm/:center/:date/:zone", requireAuth, async (req, res) => {
+app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, res) => {
   const { center, date, zone } = req.params;
   if (!DATE_RE.test(date)) return res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
   if (!TBM_ZONES.includes(zone)) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
@@ -795,11 +805,11 @@ const devStmt = {
   touch: P("UPDATE tbm_devices SET lastUsedAt = ? WHERE code = ?"),
   getOne: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date = ? AND zone = ?"),
 };
-app.get("/api/tbm-dev/:center", requireAuth, async (req, res) => {
+app.get("/api/tbm-dev/:center", requireAuth, denyPartner, async (req, res) => {
   if (!(await checkOffdayAccess(req, res, req.params.center))) return;
   res.json(await devStmt.listCenter.all(req.params.center));
 });
-app.post("/api/tbm-dev/:center/:zone", requireAuth, async (req, res) => {
+app.post("/api/tbm-dev/:center/:zone", requireAuth, denyPartner, async (req, res) => {
   const { center, zone } = req.params;
   if (!(await checkOffdayAccess(req, res, center))) return;
   if (!TBM_ZONES.includes(zone)) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
@@ -808,7 +818,7 @@ app.post("/api/tbm-dev/:center/:zone", requireAuth, async (req, res) => {
   await devStmt.insert.run(code, center, zone, new Date().toISOString(), req.user.name || req.user.id);
   res.json({ ok: true, code });
 });
-app.delete("/api/tbm-dev/:center/:zone", requireAuth, async (req, res) => {
+app.delete("/api/tbm-dev/:center/:zone", requireAuth, denyPartner, async (req, res) => {
   if (!(await checkOffdayAccess(req, res, req.params.center))) return;
   await devStmt.revokeZone.run(req.params.center, req.params.zone);
   res.json({ ok: true });
