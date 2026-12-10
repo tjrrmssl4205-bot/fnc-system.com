@@ -125,9 +125,12 @@ const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null
 /* 등록 링크(#k=코드)로 들어오면 키를 저장하고 주소에서 지움 */
 (function(){const m=location.hash.match(/k=([0-9a-f]{36})/);if(m){ls('fnc_tbm_key',m[1]);history.replaceState(null,'',location.pathname)}})();
 const KEY=ls('fnc_tbm_key');
+/* 휴대폰 식별값: QR 1개당 3대까지 등록 */
+let DID=ls('fnc_tbm_did');
+if(!DID||!/^[0-9a-f]{32}$/.test(DID)){const a=new Uint8Array(16);crypto.getRandomValues(a);DID=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');ls('fnc_tbm_did',DID)}
 let info=null,x=null,timer=null,Z=null;
 const main=document.getElementById('main');
-function api(method,body){return fetch(BACKEND_URL+'/tbm-m/today',{method,headers:Object.assign({'X-TBM-Key':KEY||''},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+function api(method,body){return fetch(BACKEND_URL+'/tbm-m/today',{method,headers:Object.assign({'X-TBM-Key':KEY||'','X-TBM-Device':DID},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
 function noKey(msg){document.getElementById('hd').textContent='FnC 물류센터';document.getElementById('topic').style.display='none';
   main.innerHTML='<div class="card big"><b style="font-size:18px">'+esc(msg)+'</b><br><span style="color:var(--mut);font-size:15px">소장님께 받은 <b>TBM 등록 QR</b>을 휴대폰 카메라로 한 번만 찍어 주세요.<br>그다음부터는 이 화면이 자동으로 열립니다.</span></div>'}
 const done=()=>x&&C.every(c=>x[c.k]);
@@ -163,6 +166,7 @@ async function boot(){
   if(!KEY){noKey('등록되지 않은 휴대폰입니다');return}
   try{const r=await api('GET');const j=await r.json().catch(()=>({}));
     if(r.status===401){ls('fnc_tbm_key',null);noKey(j.error||'등록이 해제되었습니다');return}
+    if(r.status===403&&j.full){main.innerHTML='<div class="card big"><b style="font-size:18px">등록 인원 초과</b><br>'+esc(j.error)+'</div>';return}
     if(!r.ok){main.innerHTML='<div class="card big">'+esc(j.error||'불러오지 못했습니다')+'</div>';return}
     info=j;Z=ZONES.find(z=>z.k===j.zone);x=Object.assign({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:ls('fnc_tbm_leader')||''},j.data||{});
     const dt=new Date(j.date+'T00:00'),tp=TP[doyOf(j.date)%TP.length];
