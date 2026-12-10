@@ -149,6 +149,7 @@ legend.fl .tag{font-weight:600;font-size:11px;border-radius:4px;padding:1px 6px;
 body.role-general #f-center{pointer-events:none;opacity:.7}
 body.role-general #admin-settings-section{display:none}
 body.role-general #csv-import-wrap{display:none}
+body.role-partner #t-entry,body.role-partner #t-data,body.role-partner #btn-change-center{display:none!important}
 </style>
 </head>
 <body>
@@ -915,6 +916,7 @@ window.addEventListener('message', (e) => {
 function applyRoleLock(){
   const generalLocked = !!(me && me.role !== 'admin');
   document.body.classList.toggle('role-general', generalLocked);
+  document.body.classList.toggle('role-partner', !!(me && me.role === 'partner'));
   const badge = $('#my-center-badge'), changeBtn = $('#btn-change-center');
   if (generalLocked) {
     badge.textContent = me.centerId ? ('담당 센터: ' + centerName(me.centerId)) : '담당 센터 미지정';
