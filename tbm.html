@@ -314,9 +314,9 @@ async function devLoad(){
 function devView(){
   const L=devs&&devs.center===center?devs.list:null;
   const ft=s=>s?new Date(s).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'-';
-  return '<div class="card"><h2>파트장 휴대폰 등록 · '+esc(centerName(center))+'</h2><div class="sub" style="margin-bottom:12px;line-height:1.6">구역별 QR을 파트장 휴대폰 카메라로 <b>한 번만</b> 찍으면, 그 휴대폰은 비밀번호 없이 자동으로 <b>오늘 자기 구역 TBM 입력 화면</b>만 열립니다.<br>휴대폰 분실·담당자 변경 시 <b>새로 발급</b>하면 이전 휴대폰은 바로 차단됩니다.</div>'+
-  (!L?'<div class="sub">불러오는 중…</div>':'<table class="log"><thead><tr><th>구역</th><th>상태</th><th>발급</th><th>최근 사용</th><th>관리</th></tr></thead><tbody>'+Z.map(z=>{const d=L.find(q=>q.zone===z.k);
-    return '<tr><td><b>'+z.n+'</b></td><td>'+(d?'<span class="g">등록됨</span>':'<span class="n">미등록</span>')+'</td><td>'+(d?ft(d.createdAt):'-')+'</td><td>'+(d?ft(d.lastUsedAt):'-')+'</td><td style="white-space:nowrap">'+
+  return '<div class="card"><h2>파트장 휴대폰 등록 · '+esc(centerName(center))+'</h2><div class="sub" style="margin-bottom:12px;line-height:1.6">구역별 QR 1개를 <b>최대 3명</b>이 각자 휴대폰 카메라로 <b>한 번만</b> 찍으면, 그 휴대폰은 비밀번호 없이 자동으로 <b>오늘 자기 구역 TBM 입력 화면</b>만 열립니다.<br>담당자가 바뀌면 <b>비우기</b>(같은 QR 유지, 등록 휴대폰만 초기화), 링크가 유출되면 <b>새로 발급</b>(이전 QR·휴대폰 모두 차단)하세요.</div>'+
+  (!L?'<div class="sub">불러오는 중…</div>':'<table class="log"><thead><tr><th>구역</th><th>상태</th><th>등록 휴대폰</th><th>발급</th><th>최근 사용</th><th>관리</th></tr></thead><tbody>'+Z.map(z=>{const d=L.find(q=>q.zone===z.k);
+    return '<tr><td><b>'+z.n+'</b></td><td>'+(d?'<span class="g">발급됨</span>':'<span class="n">미발급</span>')+'</td><td>'+(d?'<b class="'+(d.phones>=(d.maxPhones||3)?'b':'')+'">'+(d.phones||0)+' / '+(d.maxPhones||3)+'명</b>'+(d.phones?' <button data-clr="'+z.k+'" style="padding:3px 8px;font-size:11px">비우기</button>':''):'-')+'</td><td>'+(d?ft(d.createdAt):'-')+'</td><td>'+(d?ft(d.lastUsedAt):'-')+'</td><td style="white-space:nowrap">'+
     (d?'<button data-qr="'+z.k+'" style="padding:5px 10px">QR 보기</button> ':'')+'<button data-iss="'+z.k+'" class="'+(d?'':'primary')+'" style="padding:5px 10px">'+(d?'새로 발급':'발급')+'</button>'+(d?' <button data-rev="'+z.k+'" style="padding:5px 10px">해제</button>':'')+'</td></tr>'}).join('')+'</tbody></table>')+
   '<div id="qrbox"></div><div class="msg" id="dmsg"></div></div>';
 }
@@ -377,6 +377,7 @@ document.addEventListener('click',async e=>{
   if(ds.qr){devShow=ds.qr;drawQR();return}
   if(ds.iss){devAct('iss',ds.iss);return}
   if(ds.rev){devAct('rev',ds.rev);return}
+  if(ds.clr){if(!window.confirm(Z.find(q=>q.k===ds.clr).n+' 등록 휴대폰을 비울까요? 같은 QR로 다시 3명까지 등록할 수 있습니다.'))return;api('/tbm-dev/'+encodeURIComponent(center)+'/'+ds.clr+'/phones',{method:'DELETE'}).then(()=>{devs=null;devLoad()});return}
   if(ds.cplink){navigator.clipboard.writeText(ds.cplink).then(()=>{document.getElementById('dmsg').textContent='링크 복사됨'}).catch(()=>{});return}
   if(ds.ez!==undefined){if(isPartner)return;editZone=ds.ez&&ds.ez!==editZone?ds.ez:null;render();return}
   if(ds.pz!==undefined){myZone=ds.pz||null;try{localStorage.setItem('fnc_tbm_zone',myZone||'')}catch(er){}tab='chk';render();return}

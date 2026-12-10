@@ -184,6 +184,16 @@ await db.execute(`
     lastUsedAt TEXT
   )
 `);
+// 등록 QR 1개당 사용하는 휴대폰 (최대 3대)
+await db.execute(`
+  CREATE TABLE IF NOT EXISTS tbm_device_phones (
+    code TEXT NOT NULL,
+    did TEXT NOT NULL,
+    firstAt TEXT NOT NULL,
+    lastAt TEXT,
+    PRIMARY KEY (code, did)
+  )
+`);
 await db.execute(`
   CREATE TABLE IF NOT EXISTS daily_config (
     id TEXT PRIMARY KEY,
@@ -804,10 +814,27 @@ const devStmt = {
   get: P("SELECT * FROM tbm_devices WHERE code = ? AND revoked = 0"),
   touch: P("UPDATE tbm_devices SET lastUsedAt = ? WHERE code = ?"),
   getOne: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date = ? AND zone = ?"),
+  phoneGet: P("SELECT * FROM tbm_device_phones WHERE code = ? AND did = ?"),
+  phoneCount: P("SELECT COUNT(*) AS c FROM tbm_device_phones WHERE code = ?"),
+  phoneAdd: P("INSERT INTO tbm_device_phones (code, did, firstAt, lastAt) VALUES (?, ?, ?, ?)"),
+  phoneTouch: P("UPDATE tbm_device_phones SET lastAt = ? WHERE code = ? AND did = ?"),
+  phoneClear: P("DELETE FROM tbm_device_phones WHERE code = ?"),
+  phoneCountsCenter: P("SELECT p.code AS code, COUNT(*) AS c FROM tbm_device_phones p JOIN tbm_devices d ON d.code = p.code WHERE d.center = ? AND d.revoked = 0 GROUP BY p.code"),
 };
+const TBM_MAX_PHONES = 3; // QR 1개로 등록할 수 있는 휴대폰 수
 app.get("/api/tbm-dev/:center", requireAuth, denyPartner, async (req, res) => {
   if (!(await checkOffdayAccess(req, res, req.params.center))) return;
-  res.json(await devStmt.listCenter.all(req.params.center));
+  const list = await devStmt.listCenter.all(req.params.center);
+  const counts = await devStmt.phoneCountsCenter.all(req.params.center);
+  res.json(list.map((d) => ({ ...d, phones: (counts.find((c) => c.code === d.code) || {}).c || 0, maxPhones: TBM_MAX_PHONES })));
+});
+// 같은 QR은 유지하고 등록된 휴대폰만 비우기 (사람이 바뀌었을 때)
+app.delete("/api/tbm-dev/:center/:zone/phones", requireAuth, denyPartner, async (req, res) => {
+  if (!(await checkOffdayAccess(req, res, req.params.center))) return;
+  const list = await devStmt.listCenter.all(req.params.center);
+  const d = list.find((x) => x.zone === req.params.zone);
+  if (d) await devStmt.phoneClear.run(d.code);
+  res.json({ ok: true });
 });
 app.post("/api/tbm-dev/:center/:zone", requireAuth, denyPartner, async (req, res) => {
   const { center, zone } = req.params;
@@ -828,8 +855,22 @@ async function requireDevice(req, res, next) {
   if (!/^[0-9a-f]{36}$/.test(code)) return res.status(401).json({ ok: false, error: "등록되지 않은 휴대폰입니다." });
   const dev = await devStmt.get.get(code);
   if (!dev) return res.status(401).json({ ok: false, error: "등록이 해제된 휴대폰입니다. 소장님께 새 등록 QR을 받아 주세요." });
+  // 휴대폰 식별값(브라우저에 저장된 임의값)으로 QR 1개당 최대 3대까지만 허용
+  const did = String(req.headers["x-tbm-device"] || "");
+  if (!/^[0-9a-f]{16,64}$/.test(did)) return res.status(400).json({ ok: false, error: "화면을 새로고침해 주세요." });
+  const now = new Date().toISOString();
+  const known = await devStmt.phoneGet.get(code, did);
+  if (!known) {
+    const cnt = (await devStmt.phoneCount.get(code)).c;
+    if (cnt >= TBM_MAX_PHONES) {
+      return res.status(403).json({ ok: false, full: true, error: "이 QR은 이미 " + TBM_MAX_PHONES + "명이 등록했습니다. 소장님께 등록 인원 정리를 요청하세요." });
+    }
+    await devStmt.phoneAdd.run(code, did, now, now);
+  } else {
+    devStmt.phoneTouch.run(now, code, did).catch(() => {});
+  }
   req.dev = dev;
-  devStmt.touch.run(new Date().toISOString(), code).catch(() => {});
+  devStmt.touch.run(now, code).catch(() => {});
   next();
 }
 app.get("/api/tbm-m/today", requireDevice, async (req, res) => {
