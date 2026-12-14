@@ -755,7 +755,7 @@ app.delete("/api/offday/:center/:month", requireAuth, denyPartner, async (req, r
 
 // ---------- TBM (작업 전 안전점검) ----------
 // 관리자는 모든 센터·모든 날짜, 일반 계정은 본인 담당 센터의 오늘(한국시간) 기록만 저장할 수 있습니다.
-const TBM_ZONES = ["inb", "sang", "jang", "dong", "dpick", "pick1", "ya"];
+const TBM_ZONES = ["inb", "sang", "jang", "dong", "pick1", "pick1a", "pick1b", "ya"]; // 냉동피킹(dpick) 2026-12-14 삭제
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const tbmStmt = {
   listMonth: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date LIKE ? ORDER BY date ASC"),
@@ -805,7 +805,7 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, re
 // ---------- TBM 휴대폰 자동로그인 (등록키) ----------
 // 관리자 또는 해당 센터 계정이 구역별 등록 QR(링크)을 발급하면, 파트장 휴대폰은 그 키로만 "오늘 자기 구역 TBM"을 읽고 저장할 수 있습니다.
 const crypto = require("crypto");
-const TBM_ZONE_NAME = { inb: "입고", sang: "상온", jang: "냉장", dong: "냉동", dpick: "냉동피킹", pick1: "1층피킹", ya: "야간" };
+const TBM_ZONE_NAME = { inb: "입고", sang: "상온", jang: "냉장", dong: "냉동", pick1: "1층피킹정규", pick1a: "1층피킹파트1", pick1b: "1층피킹파트2", ya: "야간" };
 const devStmt = {
   insert: P("INSERT INTO tbm_devices (code, center, zone, createdAt, createdBy, revoked) VALUES (?, ?, ?, ?, ?, 0)"),
   revokeZone: P("UPDATE tbm_devices SET revoked = 1 WHERE center = ? AND zone = ? AND revoked = 0"),
@@ -855,6 +855,7 @@ async function requireDevice(req, res, next) {
   if (!/^[0-9a-f]{36}$/.test(code)) return res.status(401).json({ ok: false, error: "등록되지 않은 휴대폰입니다." });
   const dev = await devStmt.get.get(code);
   if (!dev) return res.status(401).json({ ok: false, error: "등록이 해제된 휴대폰입니다. 소장님께 새 등록 QR을 받아 주세요." });
+  if (!TBM_ZONES.includes(dev.zone)) return res.status(401).json({ ok: false, error: "삭제된 구역입니다. 소장님께 새 등록 QR을 받아 주세요." });
   // 휴대폰 식별값(브라우저에 저장된 임의값)으로 QR 1개당 최대 3대까지만 허용
   const did = String(req.headers["x-tbm-device"] || "");
   if (!/^[0-9a-f]{16,64}$/.test(did)) return res.status(400).json({ ok: false, error: "화면을 새로고침해 주세요." });
