@@ -798,6 +798,9 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, re
     return res.status(403).json({ ok: false, error: "지난 날짜 기록은 관리자만 수정할 수 있습니다." });
   }
   const clean = cleanTbm((req.body || {}).data || {});
+  // 관리자 수정은 휴대폰 입력 시각(phoneAt)을 바꾸지 않음
+  const prev = await devStmt.getOne.get(center, date, zone);
+  if (prev) { try { const pj = JSON.parse(prev.json); if (pj.phoneAt) clean.phoneAt = pj.phoneAt; } catch (e) {} }
   await tbmStmt.upsert.run({ center, date, zone, json: JSON.stringify(clean), updatedAt: new Date().toISOString(), updatedBy: req.user.name || req.user.id });
   res.json({ ok: true });
 });
@@ -888,7 +891,9 @@ app.get("/api/tbm-m/today", requireDevice, async (req, res) => {
 app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
   const { center, zone } = req.dev;
   const clean = cleanTbm((req.body || {}).data || {});
-  await tbmStmt.upsert.run({ center, date: todayKST(), zone, json: JSON.stringify(clean), updatedAt: new Date().toISOString(), updatedBy: TBM_ZONE_NAME[zone] + " 휴대폰" });
+  const now = new Date().toISOString();
+  clean.phoneAt = now; // 휴대폰으로 마지막 입력한 시각
+  await tbmStmt.upsert.run({ center, date: todayKST(), zone, json: JSON.stringify(clean), updatedAt: now, updatedBy: TBM_ZONE_NAME[zone] + " 휴대폰" });
   res.json({ ok: true });
 });
 
