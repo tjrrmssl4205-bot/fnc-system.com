@@ -805,6 +805,30 @@ const zoneStmt = {
   deactivate: P("UPDATE tbm_zones SET active = 0 WHERE center = ? AND k = ?"),
   maxOrd: P("SELECT COALESCE(MAX(ord), 0) AS m FROM tbm_zones WHERE center = ?"),
 };
+// 동서울 외 센터는 초기 상태(빈 파트)에서 센터별로 직접 세팅.
+// 예전에 자동으로 들어간 동서울 기본 파트 중, 점검 기록·QR이 없는 것만 정리 (기록 있는 파트는 보존)
+async function resetNonDongseoulDefaultZones() {
+  const keys = TBM_DEFAULT_ZONES.map((z) => z[0]);
+  const ph = keys.map(() => "?").join(",");
+  const rs = await db.execute({
+    sql: `SELECT center, k FROM tbm_zones WHERE center <> 'dongseoul' AND k IN (${ph})`,
+    args: keys,
+  });
+  for (const row of rs.rows) {
+    const center = row.center ?? row[0], k = row.k ?? row[1];
+    const used = await db.execute({
+      sql: `SELECT (SELECT COUNT(*) FROM tbm_entries WHERE center = ? AND zone = ?) +
+                   (SELECT COUNT(*) FROM tbm_devices WHERE center = ? AND zone = ? AND revoked = 0) AS c`,
+      args: [center, k, center, k],
+    });
+    const c = Number(used.rows[0].c ?? used.rows[0][0]);
+    if (c === 0) {
+      await db.execute({ sql: "DELETE FROM tbm_zones WHERE center = ? AND k = ?", args: [center, k] });
+      console.log(`TBM 초기화: ${center}/${k} 기본 파트 제거`);
+    }
+  }
+}
+
 async function tbmZones(center) {
   // 기본 구역은 동서울만 자동 등록. 다른 센터(남오산 등)는 관리자가 파트를 새로 추가
   if (center === "dongseoul" && (await zoneStmt.any.get(center)).c === 0) {
@@ -1087,6 +1111,7 @@ app.get("/api/list", async (req, res) => {
   await ensureDefaultLinks();
   await backfillLinkOrder();
   await seedDailyConfig();
+  await resetNonDongseoulDefaultZones();
   app.listen(PORT, () => {
     console.log(`Attendance dashboard backend listening on port ${PORT}`);
   });
