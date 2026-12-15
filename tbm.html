@@ -222,7 +222,7 @@ function goLogin(){try{localStorage.removeItem('fnc_token')}catch(e){}location.h
 async function api(path,opts){opts=opts||{};const res=await fetch(BACKEND_URL+path,{...opts,headers:authHeaders(!!opts.body)});if(res.status===401){goLogin();throw new Error('auth')}return res}
 const setStatus=t=>{document.getElementById('status').textContent=t};
 
-let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false,isPartner=false;
+let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false,isPartner=false,allC=false;
 let day=TODAY,rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
 try{myZone=localStorage.getItem('fnc_tbm_zone')||null}catch(e){}
 const cur=(d,k)=>((rec[d]||{})[k])||null;
@@ -293,6 +293,7 @@ function dash(){
   const is=issues(d,Z.map(z=>z.k));
   return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+' · 매주 월요일 TBM'+'</div><div class="t">이번 주 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
   '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
+  (Z.length?'':'<div class="card" style="text-align:center;padding:28px"><b style="font-size:16px">'+esc(centerName(center))+'에 등록된 파트가 없습니다</b><div class="sub" style="margin-top:6px">'+(isSuper?'위쪽 <b>파트장 휴대폰 등록</b> 탭 → <b>+ 파트 추가</b>에서 파트를 먼저 만들어 주세요.':'관리자에게 파트 등록을 요청하세요.')+'</div></div>')+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="'+(isPartner?'':'눌러서 입력·수정')+'"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
     '<div class="who">'+(touched(x)?'진행 '+esc(x.leader||'-')+' · '+(startTime(x)?'교육 '+eduRange(startTime(x))+' (10분)':'휴대폰 입력 없음')+(photoCnt[d+'_'+z.k]?' · 사진 '+photoCnt[d+'_'+z.k]+'장':''):'기록 없음')+'</div></div>'}).join('')+'</div>'+
@@ -480,11 +481,12 @@ async function boot(){
   if(!localStorage.getItem('fnc_token')){goLogin();return}
   try{const [mr,cr]=await Promise.all([api('/users/me'),api('/daily/config')]);me=await mr.json();const cfg=cr.ok?await cr.json():null;centers=(cfg&&cfg.centers)||[]}
   catch(e){if(e.message!=='auth')setStatus('서버에 연결하지 못했습니다.');return}
-  isSuper=me.role==='admin';isPartner=me.role==='partner';isAdmin=true; /* 센터 계정도 자기 센터 대시보드·휴대폰 등록 사용 (파트장은 tbm-m.html 사용) */
+  isSuper=me.role==='admin';isPartner=me.role==='partner';isAdmin=true;
+  allC=me.allCenters!==undefined?!!me.allCenters:isSuper; /* 전체 센터 열람 여부 (소속/센터명 '전체') */ /* 센터 계정도 자기 센터 대시보드·휴대폰 등록 사용 (파트장은 tbm-m.html 사용) */
   const badge=document.getElementById('centerBadge'),sel=document.getElementById('centerSelect'),di=document.getElementById('dateInput');
-  if(isSuper){
+  if(allC){
     sel.innerHTML=centers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.hidden=false;
-    center=(pendingCenter&&centers.some(c=>c.id===pendingCenter))?pendingCenter:(centers.find(c=>c.id==='dongseoul')||centers[0]||{}).id;
+    center=(pendingCenter&&centers.some(c=>c.id===pendingCenter))?pendingCenter:((me.centerId&&centers.some(c=>c.id===me.centerId))?me.centerId:(centers.find(c=>c.id==='dongseoul')||centers[0]||{}).id);
     sel.value=center;sel.addEventListener('change',()=>{center=sel.value;editZone=null;loadCenter()});
   }else{
     badge.hidden=false;center=me.centerId;
@@ -500,7 +502,7 @@ window.addEventListener('message',e=>{
   if(e.data&&e.data.type==='fnc-tbm-today'){goToday();return}
   if(!e.data||e.data.type!=='fnc-set-center')return;
   if(!me){pendingCenter=e.data.centerId;return}
-  if(!isSuper||!centers.some(c=>c.id===e.data.centerId))return;
+  if(!allC||!centers.some(c=>c.id===e.data.centerId))return;
   center=e.data.centerId;document.getElementById('centerSelect').value=center;editZone=null;loadCenter();
 });
 if(new URLSearchParams(location.search).get('embedded')==='1')document.body.classList.add('is-embedded');
