@@ -192,6 +192,12 @@ const mentOf=(z,s)=>z.m[doyOf(s)%z.m.length];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dlabel=s=>{const d=new Date(s+'T00:00');return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+W[d.getDay()]+')'};
 const phoneTime=x=>x?(x.phoneAt||(x._by&&/휴대폰$/.test(x._by)?x._at:'')):''; /* 휴대폰 입력 시각만 사용 (관리자 수정 시각 제외) */
+const startTime=x=>x?(x.phoneStartAt||phoneTime(x)):'';
+const hm=t=>new Date(t).toTimeString().slice(0,5);
+const eduRange=t=>t?hm(t)+'~'+hm(+new Date(t)+600000):''; /* TBM 교육시간 10분으로 표기 */
+let photoCnt={},photoDay={};
+async function loadPhotoCounts(m){try{const r=await api('/tbm-photos/'+encodeURIComponent(center)+'?month='+m);if(!r.ok)return;const l=await r.json();Object.keys(photoCnt).filter(k=>k.startsWith(m)).forEach(k=>delete photoCnt[k]);l.forEach(x=>{photoCnt[x.date+'_'+x.zone]=x.c})}catch(e){}}
+async function loadPhotosDay(d,force){if(photoDay[d]&&!force)return photoDay[d];try{const r=await api('/tbm-photos/'+encodeURIComponent(center)+'?date='+d);photoDay[d]=r.ok?await r.json():[]}catch(e){photoDay[d]=[]}return photoDay[d]}
 const blank=()=>({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:''});
 
 /* ---------- 서버 ---------- */
@@ -216,13 +222,14 @@ async function loadMonth(m,quiet){
     const rows=await r.json();
     Object.keys(rec).filter(d=>d.startsWith(m)).forEach(d=>{if(!Object.values(timers).length)delete rec[d]});
     rows.forEach(x=>{(rec[x.date]=rec[x.date]||{});if(!timers[x.date+'_'+x.zone])rec[x.date][x.zone]=Object.assign(blank(),x.data,{_at:x.updatedAt,_by:x.updatedBy})});
+    await loadPhotoCounts(m);photoDay={};
     loadedMonth=m;if(!quiet)setStatus('불러옴 · '+new Date().toTimeString().slice(0,5));
   }catch(e){if(e.message!=='auth')setStatus('서버에 연결하지 못했습니다.')}
 }
 function save(d,k){
   const id=d+'_'+k;clearTimeout(timers[id]);setStatus('저장 중…');
   timers[id]=setTimeout(async()=>{
-    const x=Object.assign({},cur(d,k));delete x._at;delete x._by;delete x.phoneAt;
+    const x=Object.assign({},cur(d,k));delete x._at;delete x._by;delete x.phoneAt;delete x.phoneStartAt;
     try{const r=await api('/tbm/'+encodeURIComponent(center)+'/'+d+'/'+k,{method:'PUT',body:JSON.stringify({data:x})});
       const j=await r.json().catch(()=>({}));setStatus(r.ok?'저장됨 · '+new Date().toTimeString().slice(0,5):(j.error||'저장 실패'));
       if(r.ok){rec[d][k]._at=new Date().toISOString();rec[d][k]._by=me.name}
@@ -273,8 +280,9 @@ function dash(){
   '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="'+(isPartner?'':'눌러서 입력·수정')+'"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
-    '<div class="who">'+(touched(x)?'진행 '+esc(x.leader||'-')+' · '+(phoneTime(x)?'휴대폰 입력 '+new Date(phoneTime(x)).toTimeString().slice(0,5):'휴대폰 입력 없음'):'기록 없음')+'</div></div>'}).join('')+'</div>'+
+    '<div class="who">'+(touched(x)?'진행 '+esc(x.leader||'-')+' · '+(startTime(x)?'교육 '+eduRange(startTime(x))+' (10분)':'휴대폰 입력 없음')+(photoCnt[d+'_'+z.k]?' · 사진 '+photoCnt[d+'_'+z.k]+'장':''):'기록 없음')+'</div></div>'}).join('')+'</div>'+
   (editZone?'<div class="card"><h2>'+Z.find(z=>z.k===editZone).n+' 입력·수정 (관리자)</h2>'+checkForm(d,Z.find(z=>z.k===editZone))+'<button data-ez="">닫기</button></div>':'')+
+  '<div class="card" id="phcard"><h2>현장 사진 <span class="sub" style="font-weight:400">· 구역별 최대 3장</span></h2><div id="phbox" class="sub">불러오는 중…</div></div>'+
   '<div class="two"><div class="card"><h2>'+mm+'월 일별 참석 인원 <span class="sub" style="font-weight:400">· 주황 = 이상 있었던 날</span></h2><div class="bars">'+days.map(x=>'<div class="'+(x.ds===d?'today':'')+'" title="'+x.i+'일 '+x.n+'명'+(x.b?' · 이상 '+x.b:'')+'"><span class="'+(x.b?'x':'')+'" style="height:'+Math.round(x.n/mx*100)+'%"></span><i>'+(x.i%5===1||x.ds===d?x.i:'')+'</i></div>').join('')+'</div></div>'+
   '<div class="card"><h2>이상·조치</h2><div class="lst">'+(is.length?is.map(i=>'<div><span class="b">'+esc(i.z+' · '+i.c)+'</span><span>'+esc(i.a)+'</span></div>').join(''):'<div><span class="g">이상 없음</span><span></span></div>')+'</div>'+
   '<h2 style="margin-top:16px">'+mm+'월 이상 누적</h2><div class="lst">'+C.map(c=>'<div><span>'+c.n+'</span><span>'+cat[c.k]+'건</span></div>').join('')+'</div></div></div>'+
@@ -307,6 +315,7 @@ function render(){
   app.innerHTML=(tabs.length?'<div class="tabs">'+tabs.map(t=>'<button data-tab="'+t[0]+'" class="'+(tab===t[0]?'a':'')+'">'+t[1]+'</button>').join('')+'</div>':'')+
     (isAdmin?(tab==='log'?logView():tab==='dev'?devView():dash()):leaderView());
   if(isAdmin&&tab==='dev')devLoad();
+  if(isAdmin&&tab==='dash')fillPhotos(day);
 }
 function refreshRep(){const p=document.getElementById('rep');if(p&&myZone)p.textContent=report(TODAY,[myZone])}
 
@@ -346,9 +355,14 @@ async function devAct(kind,zone){
   }catch(e){if(m)m.textContent='서버 연결 실패'}
 }
 
+async function fillPhotos(d){
+  const l=await loadPhotosDay(d);const box=document.getElementById('phbox');if(!box||d!==day)return;
+  if(!l.length){box.textContent='등록된 사진이 없습니다.';return}
+  box.className='';box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+l.map(p=>{const z=Z.find(q=>q.k===p.zone);return '<a href="'+p.data+'" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="'+p.data+'" alt="" style="width:150px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block"><div class="sub" style="margin-top:3px">'+esc(z?z.n:p.zone)+' · '+hm(p.createdAt)+'</div></a>'}).join('')+'</div>';
+}
 /* ---------- Word 기록부 ---------- */
 function loadDocx(){return window.docx?Promise.resolve(window.docx):new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';s.onload=()=>window.docx?ok(window.docx):no(new Error('lib'));s.onerror=no;document.head.appendChild(s)})}
-function daySection(D,d){
+function daySection(D,d,pics){pics=pics||[];
   const F='맑은 고딕',dt=new Date(d+'T00:00'),tp=topicOf(d);
   const B={style:D.BorderStyle.SINGLE,size:6,color:'333333'},NB={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'};
   const bd={top:B,bottom:B,left:B,right:B},nb={top:NB,bottom:NB,left:NB,right:NB};
@@ -358,23 +372,40 @@ function daySection(D,d){
   const tbl=(rows,ws)=>new D.Table({width:{size:9900,type:D.WidthType.DXA},columnWidths:ws,rows});
   const gap=()=>new D.Paragraph({spacing:{after:120},children:[]});
   const st=(x,k)=>!x||!x[k]?'미체크':x[k]==='b'?'이상':'양호';const col=v=>v==='이상'?'B33A12':v==='양호'?'0F6E56':'777777';
-  const ats=Z.map(z=>phoneTime(cur(d,z.k))).filter(Boolean).map(t=>+new Date(t));
-  const tm=ats.length?' '+new Date(Math.min(...ats)).toTimeString().slice(0,5):'';
-  let tot=0;const zr=Z.map(z=>{const x=cur(d,z.k),n=x?+x.n||0:0;tot+=n;return row([cell(z.n,{w:1400,c:1,b:1}),cell(n+'명',{w:1200,c:1}),...['h','e','p'].map(k=>{const v=st(x,k);return cell(v,{w:1650,c:1,col:col(v),b:v==='이상'})}),cell(x&&x.leader||'',{w:2350,c:1})],360)});
+  const ats=Z.map(z=>startTime(cur(d,z.k))).filter(Boolean).map(t=>+new Date(t));
+  const tm=ats.length?'  '+eduRange(Math.min(...ats))+' (교육 10분)':'';
+  let tot=0;const zr=Z.map(z=>{const x=cur(d,z.k),n=x?+x.n||0:0;tot+=n;return row([cell(z.n,{w:1400,c:1,b:1}),cell(n+'명',{w:1200,c:1}),...['h','e','p'].map(k=>{const v=st(x,k);return cell(v,{w:1650,c:1,col:col(v),b:v==='이상'})}),cell((x&&x.leader||'')+(startTime(x)?'\n'+eduRange(startTime(x)):''),{w:2350,c:1,sz:17})],360)});
   const is=issues(d,Z.map(z=>z.k));
   return {properties:{page:{size:{width:11906,height:16838},margin:{top:700,bottom:600,left:1003,right:1003}}},children:[
     tbl([row([cell('TBM 실시 기록부',{w:6300,nb:1,sz:34,b:1,c:1}),cell('작성',{w:1200,h:1,c:1}),cell('확인',{w:1200,h:1,c:1}),cell('소장',{w:1200,h:1,c:1})]),row([cell(centerName(center),{w:6300,nb:1,c:1}),cell('',{w:1200}),cell('',{w:1200}),cell('',{w:1200})],700)],[6300,1200,1200,1200]),gap(),
     tbl([row([cell('일시',{w:1500,h:1,c:1}),cell(dt.getFullYear()+'. '+(dt.getMonth()+1)+'. '+dt.getDate()+' ('+W[dt.getDay()]+')'+tm,{w:3450}),cell('장소',{w:1500,h:1,c:1}),cell(centerName(center),{w:3450})]),row([cell('이번 주 주제',{w:1500,h:1,c:1}),cell(tp[0]+' — '+tp[1],{w:8400,span:3})])],[1500,3450,1500,3450]),gap(),
     tbl([row(['구역','인원','건강상태','장비 점검','보호구','진행자'].map((t,i)=>cell(t,{w:[1400,1200,1650,1650,1650,2350][i],h:1,c:1}))),...zr,row([cell('합계',{w:1400,h:1,c:1}),cell(tot+'명',{w:1200,c:1,b:1}),cell('',{w:7300,span:4})],360)],[1400,1200,1650,1650,1650,2350]),gap(),
     tbl([row([cell('구역',{w:1400,h:1,c:1}),cell('항목',{w:2000,h:1,c:1}),cell('이상 내용 및 조치',{w:6500,h:1,c:1})]),...(is.length?is.map(i=>row([cell(i.z,{w:1400,c:1}),cell(i.c,{w:2000,c:1}),cell(i.a,{w:6500})],340)):[row([cell('이상 없음',{w:9900,span:3,c:1})],400)])],[1400,2000,6500]),gap(),
-    tbl([row([cell('전달 멘트',{w:1500,h:1,c:1}),cell(Z.map(z=>z.n+' : '+mentOf(z,d)).join('\n'),{w:8400,sz:17})]),row([cell('구호',{w:1500,h:1,c:1}),cell('안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!',{w:8400})]),row([cell('실시 사진',{w:1500,h:1,c:1}),cell('',{w:8400})],1800)],[1500,8400])
+    tbl([row([cell('전달 멘트',{w:1500,h:1,c:1}),cell(Z.map(z=>z.n+' : '+mentOf(z,d)).join('\n'),{w:8400,sz:17})]),row([cell('구호',{w:1500,h:1,c:1}),cell('안전모 OK! 지게차 조심! 오늘도 무사고! 좋아, 좋아, 좋아!',{w:8400})]),row([cell('실시 사진',{w:1500,h:1,c:1}),cell(pics.length?'현장 사진 '+pics.length+'장 별지 첨부':'',{w:8400,c:1})],1800)],[1500,8400])
   ]};
+}
+function imgSize(src){return new Promise(ok=>{const im=new Image();im.onload=()=>ok([im.naturalWidth,im.naturalHeight]);im.onerror=()=>ok([4,3]);im.src=src})}
+function b64bytes(u){const b=atob(u.split(',')[1]);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+async function photoSection(D,d,pics){
+  const F='맑은 고딕',dt=new Date(d+'T00:00');
+  const B={style:D.BorderStyle.SINGLE,size:6,color:'999999'},bd={top:B,bottom:B,left:B,right:B};
+  const cells=[];for(const p of pics){const [w,h]=await imgSize(p.data);const W=200,H=Math.round(W*h/w),Hc=Math.min(H,200),Wc=Math.round(Hc*w/h);const z=Z.find(q=>q.k===p.zone);
+    cells.push(new D.TableCell({width:{size:3300,type:D.WidthType.DXA},borders:bd,margins:{top:60,bottom:60,left:60,right:60},children:[
+      new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.ImageRun({data:b64bytes(p.data),transformation:{width:Wc,height:Hc}})]}),
+      new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({text:(z?z.n:p.zone)+' · '+hm(p.createdAt),font:F,size:17})]})]}))}
+  while(cells.length%3)cells.push(new D.TableCell({width:{size:3300,type:D.WidthType.DXA},borders:bd,children:[new D.Paragraph('')]}));
+  const rows=[];for(let i=0;i<cells.length;i+=3)rows.push(new D.TableRow({children:cells.slice(i,i+3)}));
+  return {properties:{page:{size:{width:11906,height:16838},margin:{top:700,bottom:600,left:1003,right:1003}}},children:[
+    new D.Paragraph({spacing:{after:160},children:[new D.TextRun({text:'TBM 현장 사진 (별지) · '+dt.getFullYear()+'. '+(dt.getMonth()+1)+'. '+dt.getDate()+' ('+W[dt.getDay()]+') · '+centerName(center),font:F,size:26,bold:true})]}),
+    new D.Table({width:{size:9900,type:D.WidthType.DXA},columnWidths:[3300,3300,3300],rows})]};
 }
 async function word(dates,name){
   const m=document.getElementById('cmsg'),say=t=>{if(m)m.textContent=t};
   if(!dates.length){say('기록이 없습니다');return}
   say('기록부 만드는 중…');
-  try{const D=await loadDocx();const blob=await D.Packer.toBlob(new D.Document({sections:dates.map(d=>daySection(D,d))}));
+  try{const D=await loadDocx();const secs=[];
+    for(const d of dates){const pics=await loadPhotosDay(d,true);secs.push(daySection(D,d,pics));if(pics.length)secs.push(await photoSection(D,d,pics))}
+    const blob=await D.Packer.toBlob(new D.Document({sections:secs}));
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);say('다운로드 완료 · 열어서 인쇄(Ctrl+P)하세요')}
   catch(e){say('파일 만들기 실패. 다시 눌러 주세요')}
 }

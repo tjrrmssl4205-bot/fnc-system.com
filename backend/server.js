@@ -194,6 +194,17 @@ await db.execute(`
     PRIMARY KEY (code, did)
   )
 `);
+// TBM 현장 사진 (구역·날짜당 최대 3장, JPEG data URL)
+await db.execute(`
+  CREATE TABLE IF NOT EXISTS tbm_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    center TEXT NOT NULL,
+    date TEXT NOT NULL,
+    zone TEXT NOT NULL,
+    data TEXT NOT NULL,
+    createdAt TEXT NOT NULL
+  )
+`);
 await db.execute(`
   CREATE TABLE IF NOT EXISTS daily_config (
     id TEXT PRIMARY KEY,
@@ -800,7 +811,7 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, re
   const clean = cleanTbm((req.body || {}).data || {});
   // 관리자 수정은 휴대폰 입력 시각(phoneAt)을 바꾸지 않음
   const prev = await devStmt.getOne.get(center, date, zone);
-  if (prev) { try { const pj = JSON.parse(prev.json); if (pj.phoneAt) clean.phoneAt = pj.phoneAt; } catch (e) {} }
+  if (prev) { try { const pj = JSON.parse(prev.json); if (pj.phoneAt) clean.phoneAt = pj.phoneAt; if (pj.phoneStartAt) clean.phoneStartAt = pj.phoneStartAt; } catch (e) {} }
   await tbmStmt.upsert.run({ center, date, zone, json: JSON.stringify(clean), updatedAt: new Date().toISOString(), updatedBy: req.user.name || req.user.id });
   res.json({ ok: true });
 });
@@ -893,8 +904,51 @@ app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
   const clean = cleanTbm((req.body || {}).data || {});
   const now = new Date().toISOString();
   clean.phoneAt = now; // 휴대폰으로 마지막 입력한 시각
+  // TBM 시작 시각 = 그날 휴대폰 첫 입력 (교육시간 10분으로 표기)
+  const prevRow = await devStmt.getOne.get(center, todayKST(), zone);
+  let startAt = now;
+  if (prevRow) { try { const pj = JSON.parse(prevRow.json); if (pj.phoneStartAt) startAt = pj.phoneStartAt; else if (pj.phoneAt) startAt = pj.phoneAt; } catch (e) {} }
+  clean.phoneStartAt = startAt;
   await tbmStmt.upsert.run({ center, date: todayKST(), zone, json: JSON.stringify(clean), updatedAt: now, updatedBy: TBM_ZONE_NAME[zone] + " 휴대폰" });
   res.json({ ok: true });
+});
+
+// ---------- TBM 현장 사진 ----------
+const TBM_MAX_PHOTOS = 3;
+const photoStmt = {
+  add: P("INSERT INTO tbm_photos (center, date, zone, data, createdAt) VALUES (?, ?, ?, ?, ?)"),
+  count: P("SELECT COUNT(*) AS c FROM tbm_photos WHERE center = ? AND date = ? AND zone = ?"),
+  listZone: P("SELECT id, data, createdAt FROM tbm_photos WHERE center = ? AND date = ? AND zone = ? ORDER BY id"),
+  listDate: P("SELECT id, zone, data, createdAt FROM tbm_photos WHERE center = ? AND date = ? ORDER BY zone, id"),
+  countMonth: P("SELECT date, zone, COUNT(*) AS c FROM tbm_photos WHERE center = ? AND date LIKE ? GROUP BY date, zone"),
+  del: P("DELETE FROM tbm_photos WHERE id = ? AND center = ? AND date = ? AND zone = ?"),
+};
+app.get("/api/tbm-m/photos", requireDevice, async (req, res) => {
+  res.json(await photoStmt.listZone.all(req.dev.center, todayKST(), req.dev.zone));
+});
+app.post("/api/tbm-m/photo", requireDevice, async (req, res) => {
+  const data = String((req.body || {}).data || "");
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) return res.status(400).json({ ok: false, error: "사진 형식이 올바르지 않습니다." });
+  if (data.length > 1500000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
+  const { center, zone } = req.dev;
+  const date = todayKST();
+  if ((await photoStmt.count.get(center, date, zone)).c >= TBM_MAX_PHOTOS) {
+    return res.status(400).json({ ok: false, error: "사진은 " + TBM_MAX_PHOTOS + "장까지 올릴 수 있습니다." });
+  }
+  await photoStmt.add.run(center, date, zone, data, new Date().toISOString());
+  res.json({ ok: true });
+});
+app.delete("/api/tbm-m/photo/:id", requireDevice, async (req, res) => {
+  await photoStmt.del.run(parseInt(req.params.id, 10) || 0, req.dev.center, todayKST(), req.dev.zone);
+  res.json({ ok: true });
+});
+app.get("/api/tbm-photos/:center", requireAuth, async (req, res) => {
+  if (!(await checkOffdayAccess(req, res, req.params.center))) return;
+  const date = String(req.query.date || "");
+  const month = String(req.query.month || "");
+  if (DATE_RE.test(date)) return res.json(await photoStmt.listDate.all(req.params.center, date));
+  if (MONTH_RE.test(month)) return res.json(await photoStmt.countMonth.all(req.params.center, month + "-%"));
+  res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
 });
 
 // 헬스체크
