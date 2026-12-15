@@ -17,6 +17,7 @@
  *   GET    /api/tbm/:center?month=YYYY-MM       -> 해당 월 TBM 기록
  *   PUT    /api/tbm/:center/:date/:zone         -> 구역별 TBM 저장 (일반 계정은 오늘만)
  *   POST   /api/tbm-dev/:center/:zone           -> 파트장 휴대폰 등록키 발급 (관리자, 재발급 시 이전 키 무효)
+ *   GET/POST/PUT/DELETE /api/tbm-zones/:center[/:k] -> TBM 파트(구역) 목록·추가·수정·삭제 (추가·수정·삭제는 관리자)
  *   GET/PUT /api/tbm-m/today  (X-TBM-Key 헤더) -> 휴대폰 전용: 오늘 내 구역 TBM 조회/저장
  *
  * 데이터는 Turso(외부 SQLite 호환 DB)에 저장됩니다. 서버를 재배포해도 데이터가 유지됩니다.
@@ -203,6 +204,19 @@ await db.execute(`
     zone TEXT NOT NULL,
     data TEXT NOT NULL,
     createdAt TEXT NOT NULL
+  )
+`);
+// TBM 구역(파트) 목록 — 관리자가 추가·이름변경·삭제
+await db.execute(`
+  CREATE TABLE IF NOT EXISTS tbm_zones (
+    center TEXT NOT NULL,
+    k TEXT NOT NULL,
+    name TEXT NOT NULL,
+    eq TEXT,
+    pp TEXT,
+    ord INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (center, k)
   )
 `);
 await db.execute(`
@@ -766,7 +780,38 @@ app.delete("/api/offday/:center/:month", requireAuth, denyPartner, async (req, r
 
 // ---------- TBM (작업 전 안전점검) ----------
 // 관리자는 모든 센터·모든 날짜, 일반 계정은 본인 담당 센터의 오늘(한국시간) 기록만 저장할 수 있습니다.
-const TBM_ZONES = ["inb", "sang", "jang", "dong", "pick1", "pick1a", "pick1b", "ya", "test"]; // test = 테스트용 (대시보드·기록부에 안 나옴) // 냉동피킹(dpick) 2026-12-14 삭제
+// 기본 구역 (센터에 구역 목록이 없을 때 처음 한 번 등록됨). test = 테스트용(대시보드·기록부 제외, 항상 허용)
+const TBM_DEFAULT_ZONES = [
+  ["inb", "입고", "지게차 · EPT · 도크 레벨러 · 도크 문", "안전모 · 안전화 · 장갑"],
+  ["sang", "상온", "지게차 · EPT · 대차 · 랙", "안전모 · 안전화 · 장갑"],
+  ["jang", "냉장", "지게차 · EPT · 롤테이너 · 리프트", "안전모 · 안전화 · 보온 장갑"],
+  ["dong", "냉동", "지게차 · EPT · 감금벨 · 승강기", "방한복 · 방한장갑 · 방한화"],
+  ["pick1", "1층피킹정규", "지게차 · EPT · 롤테이너 · 리프트", "안전모 · 안전화 · 보온 장갑"],
+  ["pick1a", "1층피킹파트1", "지게차 · EPT · 롤테이너 · 리프트", "안전모 · 안전화 · 보온 장갑"],
+  ["pick1b", "1층피킹파트2", "지게차 · EPT · 롤테이너 · 리프트", "안전모 · 안전화 · 보온 장갑"],
+  ["ya", "야간", "지게차 · EPT · 롤테이너 · 승강기", "방한복 · 안전화 · 안전모"],
+];
+const TEST_ZONE = { k: "test", name: "테스트", eq: "지게차 · EPT · 롤테이너 · 승강기", pp: "방한복 · 안전화 · 안전모" };
+const zoneStmt = {
+  list: P("SELECT k, name, eq, pp, ord FROM tbm_zones WHERE center = ? AND active = 1 ORDER BY ord, k"),
+  any: P("SELECT COUNT(*) AS c FROM tbm_zones WHERE center = ?"),
+  get: P("SELECT * FROM tbm_zones WHERE center = ? AND k = ?"),
+  insert: P("INSERT INTO tbm_zones (center, k, name, eq, pp, ord, active) VALUES (?, ?, ?, ?, ?, ?, 1)"),
+  update: P("UPDATE tbm_zones SET name = ?, eq = ?, pp = ? WHERE center = ? AND k = ?"),
+  deactivate: P("UPDATE tbm_zones SET active = 0 WHERE center = ? AND k = ?"),
+  maxOrd: P("SELECT COALESCE(MAX(ord), 0) AS m FROM tbm_zones WHERE center = ?"),
+};
+async function tbmZones(center) {
+  if ((await zoneStmt.any.get(center)).c === 0) {
+    let i = 0;
+    for (const [k, name, eq, pp] of TBM_DEFAULT_ZONES) await zoneStmt.insert.run(center, k, name, eq, pp, ++i * 10);
+  }
+  return zoneStmt.list.all(center);
+}
+async function tbmZone(center, k) {
+  if (k === TEST_ZONE.k) return TEST_ZONE;
+  return (await tbmZones(center)).find((z) => z.k === k) || null;
+}
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const tbmStmt = {
   listMonth: P("SELECT date, zone, json, updatedAt, updatedBy FROM tbm_entries WHERE center = ? AND date LIKE ? ORDER BY date ASC"),
@@ -803,7 +848,7 @@ app.get("/api/tbm/:center", requireAuth, async (req, res) => {
 app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, res) => {
   const { center, date, zone } = req.params;
   if (!DATE_RE.test(date)) return res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
-  if (!TBM_ZONES.includes(zone)) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
+  if (!(await tbmZone(center, zone))) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
   if (!(await checkOffdayAccess(req, res, center))) return;
   if (req.user.role !== "admin" && date !== todayKST()) {
     return res.status(403).json({ ok: false, error: "지난 날짜 기록은 관리자만 수정할 수 있습니다." });
@@ -819,7 +864,6 @@ app.put("/api/tbm/:center/:date/:zone", requireAuth, denyPartner, async (req, re
 // ---------- TBM 휴대폰 자동로그인 (등록키) ----------
 // 관리자 또는 해당 센터 계정이 구역별 등록 QR(링크)을 발급하면, 파트장 휴대폰은 그 키로만 "오늘 자기 구역 TBM"을 읽고 저장할 수 있습니다.
 const crypto = require("crypto");
-const TBM_ZONE_NAME = { inb: "입고", sang: "상온", jang: "냉장", dong: "냉동", pick1: "1층피킹정규", pick1a: "1층피킹파트1", pick1b: "1층피킹파트2", ya: "야간", test: "테스트" };
 const devStmt = {
   insert: P("INSERT INTO tbm_devices (code, center, zone, createdAt, createdBy, revoked) VALUES (?, ?, ?, ?, ?, 0)"),
   revokeZone: P("UPDATE tbm_devices SET revoked = 1 WHERE center = ? AND zone = ? AND revoked = 0"),
@@ -853,7 +897,7 @@ app.delete("/api/tbm-dev/:center/:zone/phones", requireAuth, denyPartner, async 
 app.post("/api/tbm-dev/:center/:zone", requireAuth, denyPartner, async (req, res) => {
   const { center, zone } = req.params;
   if (!(await checkOffdayAccess(req, res, center))) return;
-  if (!TBM_ZONES.includes(zone)) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
+  if (!(await tbmZone(center, zone))) return res.status(400).json({ ok: false, error: "구역이 올바르지 않습니다." });
   await devStmt.revokeZone.run(center, zone); // 재발급 시 이전 휴대폰 등록은 무효
   const code = crypto.randomBytes(18).toString("hex");
   await devStmt.insert.run(code, center, zone, new Date().toISOString(), req.user.name || req.user.id);
@@ -869,7 +913,7 @@ async function requireDevice(req, res, next) {
   if (!/^[0-9a-f]{36}$/.test(code)) return res.status(401).json({ ok: false, error: "등록되지 않은 휴대폰입니다." });
   const dev = await devStmt.get.get(code);
   if (!dev) return res.status(401).json({ ok: false, error: "등록이 해제된 휴대폰입니다. 소장님께 새 등록 QR을 받아 주세요." });
-  if (!TBM_ZONES.includes(dev.zone)) return res.status(401).json({ ok: false, error: "삭제된 구역입니다. 소장님께 새 등록 QR을 받아 주세요." });
+  if (!(await tbmZone(dev.center, dev.zone))) return res.status(401).json({ ok: false, error: "삭제된 구역입니다. 소장님께 새 등록 QR을 받아 주세요." });
   // 휴대폰 식별값(브라우저에 저장된 임의값)으로 QR 1개당 최대 3대까지만 허용
   const did = String(req.headers["x-tbm-device"] || "");
   if (!/^[0-9a-f]{16,64}$/.test(did)) return res.status(400).json({ ok: false, error: "화면을 새로고침해 주세요." });
@@ -897,7 +941,8 @@ app.get("/api/tbm-m/today", requireDevice, async (req, res) => {
   const row = await devStmt.getOne.get(center, date, zone);
   let data = null;
   if (row) { try { data = JSON.parse(row.json); } catch (e) { data = null; } }
-  res.json({ ok: true, center, centerName, zone, zoneName: TBM_ZONE_NAME[zone], date, data });
+  const zi = (await tbmZone(center, zone)) || {};
+  res.json({ ok: true, center, centerName, zone, zoneName: zi.name || zone, eq: zi.eq || "", pp: zi.pp || "", date, data });
 });
 app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
   const { center, zone } = req.dev;
@@ -909,7 +954,7 @@ app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
   let startAt = now;
   if (prevRow) { try { const pj = JSON.parse(prevRow.json); if (pj.phoneStartAt) startAt = pj.phoneStartAt; else if (pj.phoneAt) startAt = pj.phoneAt; } catch (e) {} }
   clean.phoneStartAt = startAt;
-  await tbmStmt.upsert.run({ center, date: todayKST(), zone, json: JSON.stringify(clean), updatedAt: now, updatedBy: TBM_ZONE_NAME[zone] + " 휴대폰" });
+  await tbmStmt.upsert.run({ center, date: todayKST(), zone, json: JSON.stringify(clean), updatedAt: now, updatedBy: (((await tbmZone(center, zone)) || {}).name || zone) + " 휴대폰" });
   res.json({ ok: true });
 });
 
@@ -949,6 +994,38 @@ app.get("/api/tbm-photos/:center", requireAuth, async (req, res) => {
   if (DATE_RE.test(date)) return res.json(await photoStmt.listDate.all(req.params.center, date));
   if (MONTH_RE.test(month)) return res.json(await photoStmt.countMonth.all(req.params.center, month + "-%"));
   res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
+});
+
+// ---------- TBM 구역(파트) 관리 ----------
+app.get("/api/tbm-zones/:center", requireAuth, async (req, res) => {
+  if (!(await checkOffdayAccess(req, res, req.params.center))) return;
+  res.json(await tbmZones(req.params.center));
+});
+const zoneText = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+app.post("/api/tbm-zones/:center", requireAuth, requireAdmin, async (req, res) => {
+  const center = req.params.center;
+  const name = zoneText((req.body || {}).name, 20);
+  if (!name) return res.status(400).json({ ok: false, error: "파트 이름을 입력하세요." });
+  const list = await tbmZones(center);
+  if (list.some((z) => z.name === name)) return res.status(400).json({ ok: false, error: "같은 이름의 파트가 있습니다." });
+  const k = "z" + crypto.randomBytes(4).toString("hex");
+  const ord = (await zoneStmt.maxOrd.get(center)).m + 10;
+  await zoneStmt.insert.run(center, k, name, zoneText(req.body.eq, 80) || "지게차 · EPT · 롤테이너", zoneText(req.body.pp, 80) || "안전모 · 안전화 · 장갑", ord);
+  res.json({ ok: true, k });
+});
+app.put("/api/tbm-zones/:center/:k", requireAuth, requireAdmin, async (req, res) => {
+  const { center, k } = req.params;
+  const z = await zoneStmt.get.get(center, k);
+  if (!z || !z.active) return res.status(404).json({ ok: false, error: "파트를 찾을 수 없습니다." });
+  const name = zoneText((req.body || {}).name, 20) || z.name;
+  await zoneStmt.update.run(name, zoneText(req.body.eq, 80) || z.eq, zoneText(req.body.pp, 80) || z.pp, center, k);
+  res.json({ ok: true });
+});
+app.delete("/api/tbm-zones/:center/:k", requireAuth, requireAdmin, async (req, res) => {
+  const { center, k } = req.params;
+  await zoneStmt.deactivate.run(center, k);
+  await devStmt.revokeZone.run(center, k); // 삭제한 파트의 휴대폰 등록도 해제
+  res.json({ ok: true });
 });
 
 // 헬스체크
