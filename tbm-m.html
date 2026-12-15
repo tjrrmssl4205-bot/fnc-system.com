@@ -44,6 +44,14 @@ button:focus-visible,input:focus-visible{outline:3px solid #2BB39A;outline-offse
 <main id="main"></main>
 </div>
 <script>
+const GENERIC=[
+  '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분은 지금 말해 주세요. 안전모·안전화 착용 확인합니다.',
+  '오늘 허리·어깨·손목 아픈 분 계십니까? 아프면 참지 말고 말해 주세요.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 지나갈 땐 멈춰서 보고 갑니다.',
+  '약 드신 분, 어지러운 분 말해 주세요. 바닥 물기·파손품은 보이면 바로 치웁니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 통로·비상구 앞에는 아무것도 두지 않습니다.',
+  '손발 시린 분 계십니까? 장갑 젖으면 바로 갈아 낍니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 다치면 작아도 바로 파트장에게 보고합니다.'];
 const ZONES=[
  {k:'inb',n:'입고',eq:'지게차 · EPT · 도크 레벨러 · 도크 문',pp:'안전모 · 안전화 · 장갑',m:[
   '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분 지금 말해 주세요. 도크 끝에서는 뒤로 걷지 않습니다.',
@@ -203,7 +211,7 @@ async function boot(){
     if(r.status===401){ls('fnc_tbm_key',null);noKey(j.error||'등록이 해제되었습니다');return}
     if(r.status===403&&j.full){main.innerHTML='<div class="card big"><b style="font-size:18px">등록 인원 초과</b><br>'+esc(j.error)+'</div>';return}
     if(!r.ok){main.innerHTML='<div class="card big">'+esc(j.error||'불러오지 못했습니다')+'</div>';return}
-    info=j;Z=ZONES.find(z=>z.k===j.zone);x=Object.assign({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:ls('fnc_tbm_leader')||''},j.data||{});
+    info=j;{const b=ZONES.find(z=>z.k===j.zone)||{k:j.zone,eq:'',pp:'',m:GENERIC};Z=Object.assign({},b,{n:j.zoneName||b.n,eq:j.eq||b.eq,pp:j.pp||b.pp})}x=Object.assign({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:ls('fnc_tbm_leader')||''},j.data||{});
     const dt=new Date(j.date+'T00:00'),tp=TP[doyOf(j.date)%TP.length];
     document.getElementById('hd').textContent=(dt.getMonth()+1)+'월 '+dt.getDate()+'일 ('+W[dt.getDay()]+') · '+j.centerName;
     document.getElementById('ttl').textContent=j.zoneName+' TBM';

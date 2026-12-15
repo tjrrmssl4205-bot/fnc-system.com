@@ -1422,6 +1422,8 @@
 
     document.querySelectorAll('.content-panel[data-scope="'+scope+'"]').forEach(p=>p.classList.remove('active'));
     document.querySelector('.content-panel[data-scope="'+scope+'"][data-panel="'+panelId+'"]').classList.add('active');
+    // TBM 메뉴로 이동하면 TBM 화면을 오늘 날짜로
+    if(panelId==='tbm'){const f=document.getElementById('tbmEmbedFrame-'+scope);if(f&&f.contentWindow)try{f.contentWindow.postMessage({type:'fnc-tbm-today'},'*')}catch(e){}}
   }
 </script>
 

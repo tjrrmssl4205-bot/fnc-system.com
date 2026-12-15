@@ -99,7 +99,7 @@
   <div id="app"></div>
 </div>
 <script>
-const Z=[
+const ZDEF=[
  {k:'inb',n:'입고',eq:'지게차 · EPT · 도크 레벨러 · 도크 문',pp:'안전모 · 안전화 · 장갑',m:[
   '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분 지금 말해 주세요. 도크 끝에서는 뒤로 걷지 않습니다.',
   '허리·어깨 아픈 분 계십니까? 아프면 참지 말고 말해 주세요. 안전모·안전화 착용 확인합니다.',
@@ -165,6 +165,21 @@ const Z=[
   '컨디션 안 좋은 분 손 들어 주세요. 승강기에는 롤테이너만 싣고 사람은 같이 타지 않습니다.',
   '작업 중에 졸리거나 몸 이상 있으면 바로 쉬고 알립니다. 조명 꺼진 구역은 불 켜고 작업합니다.']}
 ];
+/* 새로 추가한 파트용 공통 멘트 */
+const GENERIC=[
+  '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분은 지금 말해 주세요. 안전모·안전화 착용 확인합니다.',
+  '오늘 허리·어깨·손목 아픈 분 계십니까? 아프면 참지 말고 말해 주세요.',
+  '어제 술 드신 분은 장비 운전 안 합니다. 지게차·EPT 지나갈 땐 멈춰서 보고 갑니다.',
+  '약 드신 분, 어지러운 분 말해 주세요. 바닥 물기·파손품은 보이면 바로 치웁니다.',
+  '컨디션 안 좋은 분 손 들어 주세요. 통로·비상구 앞에는 아무것도 두지 않습니다.',
+  '손발 시린 분 계십니까? 장갑 젖으면 바로 갈아 낍니다.',
+  '몸 이상 있으면 작업 중에라도 바로 말합니다. 다치면 작아도 바로 파트장에게 보고합니다.'];
+let Z=ZDEF.filter(z=>z.k!=='test');
+const TESTZ={k:'test',n:'테스트',eq:'',pp:'',m:GENERIC};
+async function loadZones(){
+  try{const r=await api('/tbm-zones/'+encodeURIComponent(center));if(!r.ok)return;const l=await r.json();
+    if(Array.isArray(l)&&l.length)Z=l.map(q=>{const b=ZDEF.find(d=>d.k===q.k);return {k:q.k,n:q.name,eq:q.eq||'',pp:q.pp||'',m:b?b.m:GENERIC}})}catch(e){}
+}
 const C=[
  {k:'h',n:'건강상태',hint:'잠 부족 · 통증·약 복용 · 음주 해당자 확인',ph:'조치 예) 김○○ 운전 제외, 경작업 배치'},
  {k:'e',n:'장비 점검리스트',hint:null,ph:'조치 예) 6호기 운행 중지, 정비 요청'},
@@ -208,7 +223,7 @@ async function api(path,opts){opts=opts||{};const res=await fetch(BACKEND_URL+pa
 const setStatus=t=>{document.getElementById('status').textContent=t};
 
 let me=null,centers=[],center=null,pendingCenter=null,isAdmin=false,isSuper=false,isPartner=false;
-let day=(()=>{const t=new Date();t.setDate(t.getDate()-((t.getDay()+6)%7));return ymd(t)})(),rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
+let day=TODAY,rec={},loadedMonth=null,tab='dash',editZone=null,myZone=null,timers={},poll=null;
 try{myZone=localStorage.getItem('fnc_tbm_zone')||null}catch(e){}
 const cur=(d,k)=>((rec[d]||{})[k])||null;
 const done=x=>!!x&&C.every(c=>x[c.k]);
@@ -333,21 +348,35 @@ function devView(){
   const L=devs&&devs.center===center?devs.list:null;
   const ft=s=>s?new Date(s).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'-';
   return '<div class="card"><h2>파트장 휴대폰 등록 · '+esc(centerName(center))+'</h2><div class="sub" style="margin-bottom:12px;line-height:1.6">구역별 QR 1개를 <b>최대 3명</b>이 각자 휴대폰 카메라로 <b>한 번만</b> 찍으면, 그 휴대폰은 비밀번호 없이 자동으로 <b>오늘 자기 구역 TBM 입력 화면</b>만 열립니다.<br>담당자가 바뀌면 <b>비우기</b>(같은 QR 유지, 등록 휴대폰만 초기화), 링크가 유출되면 <b>새로 발급</b>(이전 QR·휴대폰 모두 차단)하세요.</div>'+
-  (!L?'<div class="sub">불러오는 중…</div>':'<table class="log"><thead><tr><th>구역</th><th>상태</th><th>등록 휴대폰</th><th>발급</th><th>최근 사용</th><th>관리</th></tr></thead><tbody>'+Z.map(z=>{const d=L.find(q=>q.zone===z.k);
-    return '<tr><td><b>'+z.n+'</b></td><td>'+(d?'<span class="g">발급됨</span>':'<span class="n">미발급</span>')+'</td><td>'+(d?'<b class="'+(d.phones>=(d.maxPhones||3)?'b':'')+'">'+(d.phones||0)+' / '+(d.maxPhones||3)+'명</b>'+(d.phones?' <button data-clr="'+z.k+'" style="padding:3px 8px;font-size:11px">비우기</button>':''):'-')+'</td><td>'+(d?ft(d.createdAt):'-')+'</td><td>'+(d?ft(d.lastUsedAt):'-')+'</td><td style="white-space:nowrap">'+
+  (!L?'<div class="sub">불러오는 중…</div>':'<table class="log"><thead><tr><th>구역</th><th>상태</th><th>등록 휴대폰</th><th>발급</th><th>최근 사용</th><th>관리</th></tr></thead><tbody>'+Z.concat([TESTZ]).map(z=>{const d=L.find(q=>q.zone===z.k);
+    return '<tr><td><b>'+esc(z.n)+'</b>'+(isSuper&&z.k!=='test'?'<div style="margin-top:3px"><button data-zren="'+z.k+'" style="padding:2px 7px;font-size:11px">이름·항목</button> <button data-zdel="'+z.k+'" style="padding:2px 7px;font-size:11px">삭제</button></div>':'')+'</td><td>'+(d?'<span class="g">발급됨</span>':'<span class="n">미발급</span>')+'</td><td>'+(d?'<b class="'+(d.phones>=(d.maxPhones||3)?'b':'')+'">'+(d.phones||0)+' / '+(d.maxPhones||3)+'명</b>'+(d.phones?' <button data-clr="'+z.k+'" style="padding:3px 8px;font-size:11px">비우기</button>':''):'-')+'</td><td>'+(d?ft(d.createdAt):'-')+'</td><td>'+(d?ft(d.lastUsedAt):'-')+'</td><td style="white-space:nowrap">'+
     (d?'<button data-qr="'+z.k+'" style="padding:5px 10px">QR 보기</button> ':'')+'<button data-iss="'+z.k+'" class="'+(d?'':'primary')+'" style="padding:5px 10px">'+(d?'새로 발급':'발급')+'</button>'+(d?' <button data-rev="'+z.k+'" style="padding:5px 10px">해제</button>':'')+'</td></tr>'}).join('')+'</tbody></table>')+
+  (isSuper?'<div style="margin-top:14px;padding:12px;border:1px dashed var(--border);border-radius:10px"><b>+ 파트 추가 (관리자)</b><div style="display:grid;grid-template-columns:1fr 1.4fr 1.4fr auto;gap:8px;margin-top:8px"><input id="zn" placeholder="파트 이름 (예: 2층피킹)" style="padding:8px;border:1px solid var(--border);border-radius:6px"><input id="zeq" placeholder="장비 (예: 지게차 · EPT · 롤테이너)" style="padding:8px;border:1px solid var(--border);border-radius:6px"><input id="zpp" placeholder="보호구 (예: 안전모 · 안전화 · 장갑)" style="padding:8px;border:1px solid var(--border);border-radius:6px"><button class="primary" data-zadd="1">추가</button></div><div class="sub" style="margin-top:6px">추가하면 대시보드·기록부에 바로 나오고, 위 표에서 QR을 발급하면 됩니다. 멘트는 공통 건강·안전 멘트가 매주 바뀌어 나옵니다.</div></div>':'')+
   '<div id="qrbox"></div><div class="msg" id="dmsg"></div></div>';
+}
+async function zoneAct(kind,k){
+  const say=t=>{const m=document.getElementById('dmsg');if(m)m.textContent=t};
+  try{let r;
+    if(kind==='add'){const name=(document.getElementById('zn').value||'').trim();if(!name){say('파트 이름을 입력하세요.');return}
+      r=await api('/tbm-zones/'+encodeURIComponent(center),{method:'POST',body:JSON.stringify({name,eq:document.getElementById('zeq').value,pp:document.getElementById('zpp').value})})}
+    else if(kind==='del'){const z=Z.find(q=>q.k===k);if(!window.confirm((z?z.n:k)+' 파트를 삭제할까요? 대시보드에서 빠지고, 이 파트 QR은 바로 사용할 수 없게 됩니다. (지난 기록은 서버에 남습니다)'))return;
+      r=await api('/tbm-zones/'+encodeURIComponent(center)+'/'+k,{method:'DELETE'})}
+    else{const z=Z.find(q=>q.k===k);const name=window.prompt('파트 이름',z.n);if(name===null)return;const eq=window.prompt('장비 점검 항목',z.eq);if(eq===null)return;const pp=window.prompt('보호구 항목',z.pp);if(pp===null)return;
+      r=await api('/tbm-zones/'+encodeURIComponent(center)+'/'+k,{method:'PUT',body:JSON.stringify({name,eq,pp})})}
+    const j=await r.json().catch(()=>({}));if(!r.ok){say(j.error||'처리 실패');return}
+    await loadZones();devs=null;await devLoad();render();say(kind==='add'?'파트를 추가했습니다. 발급을 눌러 QR을 만드세요.':kind==='del'?'삭제했습니다.':'바꿨습니다.');
+  }catch(e){say('서버 연결 실패')}
 }
 async function drawQR(){
   const box=document.getElementById('qrbox');if(!box||!devShow||!devs)return;
   const d=devs.list.find(q=>q.zone===devShow);if(!d){box.innerHTML='';return}
-  const z=Z.find(q=>q.k===devShow),link=mLink(d.code);
+  const z=Z.concat([TESTZ]).find(q=>q.k===devShow),link=mLink(d.code);
   box.innerHTML='<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:16px;padding:16px;border:2px solid var(--navy);border-radius:12px"><div id="qrimg" style="background:#fff;padding:8px"></div><div style="flex:1;min-width:220px"><div style="font-size:20px;font-weight:800">'+z.n+' 파트장 등록 QR</div><div class="sub" style="margin:6px 0 10px;line-height:1.6">① 파트장 휴대폰 카메라로 찍기 → ② 열린 화면을 <b>홈 화면에 추가</b><br>QR을 찍기 어려우면 아래 링크를 파트장에게만 카톡으로 보내세요. (단체방 공유 금지)</div><input readonly value="'+esc(link)+'" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:12px"><div style="margin-top:8px"><button data-cplink="'+esc(link)+'">링크 복사</button></div></div></div>';
   try{await loadQR();new QRCode(document.getElementById('qrimg'),{text:link,width:180,height:180,correctLevel:QRCode.CorrectLevel.M})}catch(e){document.getElementById('qrimg').textContent='QR 불러오기 실패 · 링크를 사용하세요'}
 }
 async function devAct(kind,zone){
   const m=document.getElementById('dmsg');
-  if(kind==='rev'&&!window.confirm(Z.find(q=>q.k===zone).n+' 휴대폰 등록을 해제할까요? 해당 휴대폰은 바로 입력할 수 없게 됩니다.'))return;
+  if(kind==='rev'&&!window.confirm(Z.concat([TESTZ]).find(q=>q.k===zone).n+' 휴대폰 등록을 해제할까요? 해당 휴대폰은 바로 입력할 수 없게 됩니다.'))return;
   if(kind==='iss'&&devs.list.some(q=>q.zone===zone)&&!window.confirm('새로 발급하면 기존 휴대폰은 차단됩니다. 진행할까요?'))return;
   try{const r=await api('/tbm-dev/'+encodeURIComponent(center)+'/'+zone,{method:kind==='iss'?'POST':'DELETE'});
     if(!r.ok){m.textContent='처리 실패';return}
@@ -414,10 +443,13 @@ async function word(dates,name){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-ez]');if(!b)return;const ds=b.dataset;
   if(ds.tab){tab=ds.tab;render();return}
+  if(ds.zadd){zoneAct('add');return}
+  if(ds.zdel){zoneAct('del',ds.zdel);return}
+  if(ds.zren){zoneAct('ren',ds.zren);return}
   if(ds.qr){devShow=ds.qr;drawQR();return}
   if(ds.iss){devAct('iss',ds.iss);return}
   if(ds.rev){devAct('rev',ds.rev);return}
-  if(ds.clr){if(!window.confirm(Z.find(q=>q.k===ds.clr).n+' 등록 휴대폰을 비울까요? 같은 QR로 다시 3명까지 등록할 수 있습니다.'))return;api('/tbm-dev/'+encodeURIComponent(center)+'/'+ds.clr+'/phones',{method:'DELETE'}).then(()=>{devs=null;devLoad()});return}
+  if(ds.clr){if(!window.confirm(Z.concat([TESTZ]).find(q=>q.k===ds.clr).n+' 등록 휴대폰을 비울까요? 같은 QR로 다시 3명까지 등록할 수 있습니다.'))return;api('/tbm-dev/'+encodeURIComponent(center)+'/'+ds.clr+'/phones',{method:'DELETE'}).then(()=>{devs=null;devLoad()});return}
   if(ds.cplink){navigator.clipboard.writeText(ds.cplink).then(()=>{document.getElementById('dmsg').textContent='링크 복사됨'}).catch(()=>{});return}
   if(ds.ez!==undefined){if(isPartner)return;editZone=ds.ez&&ds.ez!==editZone?ds.ez:null;render();return}
   if(ds.pz!==undefined){myZone=ds.pz||null;try{localStorage.setItem('fnc_tbm_zone',myZone||'')}catch(er){}tab='chk';render();return}
@@ -439,6 +471,7 @@ document.getElementById('dateInput').addEventListener('change',async e=>{if(!e.t
 function centerName(id){const c=centers.find(x=>x.id===id);return c?c.name:(id||'')}
 async function loadCenter(){
   rec={};document.getElementById('centerBadge').textContent=centerName(center);
+  await loadZones();
   await loadMonth((isAdmin?day:TODAY).slice(0,7));render();
   clearInterval(poll);
   poll=setInterval(async()=>{const a=document.activeElement;if(Object.keys(timers).length||(a&&a.tagName==='INPUT'))return;await loadMonth((isAdmin?day:TODAY).slice(0,7),true);render()},30000);
@@ -460,7 +493,11 @@ async function boot(){
   di.hidden=false;di.value=day;di.max=TODAY;tab='dash';
   await loadCenter();
 }
+/* TBM 메뉴로 들어올 때마다 오늘 날짜로 (메인 화면이 알려 줌) */
+async function goToday(){const t=ymd(new Date());if(day===t&&tab==='dash')return;day=t;editZone=null;tab='dash';const di=document.getElementById('dateInput');if(di){di.value=day;di.max=t}if(center){if(day.slice(0,7)!==loadedMonth)await loadMonth(day.slice(0,7));render()}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')goToday()});
 window.addEventListener('message',e=>{
+  if(e.data&&e.data.type==='fnc-tbm-today'){goToday();return}
   if(!e.data||e.data.type!=='fnc-set-center')return;
   if(!me){pendingCenter=e.data.centerId;return}
   if(!isSuper||!centers.some(c=>c.id===e.data.centerId))return;
