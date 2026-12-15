@@ -522,7 +522,8 @@ app.delete("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
 app.get("/api/users/me", requireAuth, async (req, res) => {
   const user = await stmt.getUserById.get(req.user.id);
   if (!user) return res.status(404).json({ ok: false, error: "계정을 찾을 수 없습니다." });
-  res.json({ id: user.id, name: user.name, centerName: user.centerName, centerId: user.centerId || null, role: user.role, allCenters: hasAllCenters(user) });
+  const sc = await scopeOf(user);
+  res.json({ id: user.id, name: user.name, centerName: user.centerName, centerId: sc.centerId, role: user.role, allCenters: sc.all });
 });
 
 // 내 담당 센터 지정/변경 (일반 계정이 일일보고 첫 로그인 시 직접 선택)
@@ -729,12 +730,39 @@ app.post("/api/daily/config", requireAuth, denyPartner, async (req, res) => {
 // ---------- 월별 휴무 계획표 (센터별) ----------
 // 관리자는 모든 센터, 일반 계정은 본인 담당 센터(centerId)만 읽고 수정할 수 있습니다.
 // 전체 센터 열람: 관리자 + (담당 센터 미지정 또는 소속/센터명에 "전체" 포함). 그 외는 담당 센터만.
-function hasAllCenters(u) {
-  return !!u && u.role === "admin" && (!u.centerId || /전체/.test(u.centerName || ""));
+// 소속/센터명이 "협력사 / 물류센터" 형식이면 물류센터 쪽을 기준으로 센터를 고정 (예: "JDH / 남오산 물류센터" → namosan)
+const normCenterName = (t) => String(t || "").replace(/\s+/g, "").replace(/물류센터|센터/g, "");
+async function centerList() {
+  try { const row = await stmt.getDailyConfig.get(); const c = JSON.parse(row.json).centers; if (Array.isArray(c) && c.length) return c; } catch (e) {}
+  return DEFAULT_DAILY_CENTERS;
+}
+async function resolveCenterId(u) {
+  if (!u) return null;
+  const name = String(u.centerName || "");
+  if (name.includes("/")) {
+    const parts = name.split("/").map((x) => x.trim()).filter(Boolean);
+    const centers = await centerList();
+    const cand = parts.filter((x) => /센터/.test(x)).concat(parts.slice().reverse());
+    for (const part of cand) {
+      const n = normCenterName(part);
+      if (!n) continue;
+      const hit = centers.find((c) => normCenterName(c.name) === n) || centers.find((c) => n.includes(normCenterName(c.name)) && normCenterName(c.name));
+      if (hit) return hit.id;
+    }
+  }
+  return u.centerId || null;
+}
+// 센터 계정·협력사는 항상 소속 센터로 고정. 전체 열람은 관리자 중 소속/센터명에 "전체"가 있거나 센터가 없는 계정만
+async function scopeOf(u) {
+  const centerId = await resolveCenterId(u);
+  const all = !!u && u.role === "admin" && (/전체/.test(u.centerName || "") || !centerId);
+  return { centerId, all };
 }
 async function checkOffdayAccess(req, res, center) {
-  const me = await stmt.getUserById.get(req.user.id);
-  if (hasAllCenters(me)) return true;
+  const me0 = await stmt.getUserById.get(req.user.id);
+  const sc = await scopeOf(me0);
+  if (sc.all) return true;
+  const me = me0 ? { ...me0, centerId: sc.centerId } : me0;
   if (!me || !me.centerId) {
     res.status(403).json({ ok: false, error: "담당 센터가 지정되지 않았습니다. 일일보고현황에서 담당 센터를 먼저 선택하세요." });
     return false;
