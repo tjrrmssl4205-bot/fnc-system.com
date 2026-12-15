@@ -30,6 +30,8 @@ main{padding:16px}
 .num button{width:46px;height:46px;border-radius:10px;border:1.5px solid var(--line);background:none;font-size:22px}
 .num input{width:66px;height:46px;text-align:center;border-radius:10px;border:1.5px solid var(--line);font-size:19px;font-weight:700}
 .leader{width:150px;min-height:46px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font-size:16px}
+.ph{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.ph div{position:relative;width:90px;height:90px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}.ph img{width:100%;height:100%;object-fit:cover}.ph button{position:absolute;top:3px;right:3px;width:28px;height:28px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:15px;line-height:28px;padding:0}
+.cam{width:100%;min-height:52px;border-radius:12px;border:2px dashed var(--navy);background:none;font-size:16px;font-weight:700;color:var(--navy);cursor:pointer}
 .shout{background:var(--navy);color:#fff;border-radius:12px;padding:14px;text-align:center;font-size:17px;font-weight:700;line-height:1.5;margin-bottom:12px}
 .copy{width:100%;min-height:54px;border:0;border-radius:12px;background:var(--or);color:#fff;font-size:17px;font-weight:700;cursor:pointer}
 pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5;background:var(--bg);border-radius:10px;padding:10px;margin:8px 0}
@@ -136,7 +138,7 @@ const KEY=ls('fnc_tbm_key');
 /* 휴대폰 식별값: QR 1개당 3대까지 등록 */
 let DID=ls('fnc_tbm_did');
 if(!DID||!/^[0-9a-f]{32}$/.test(DID)){const a=new Uint8Array(16);crypto.getRandomValues(a);DID=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');ls('fnc_tbm_did',DID)}
-let info=null,x=null,timer=null,Z=null;
+let info=null,x=null,timer=null,Z=null,photos=[];
 const main=document.getElementById('main');
 function api(method,body){return fetch(BACKEND_URL+'/tbm-m/today',{method,headers:Object.assign({'X-TBM-Key':KEY||'','X-TBM-Device':DID},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
 function noKey(msg){document.getElementById('hd').textContent='FnC 물류센터';document.getElementById('topic').style.display='none';
@@ -159,6 +161,10 @@ function render(){
     (v==='b'?'<input class="act" data-a="'+c.k+'" value="'+esc(x[c.k+'a'])+'" placeholder="'+c.ph+'">':'')+'</div>'}).join('')+
   '<div class="card"><div class="row"><h3 style="margin:0;font-size:17px">참석 인원</h3><div class="num"><button data-d="-1" aria-label="인원 빼기">−</button><input inputmode="numeric" id="n" value="'+(+x.n||0)+'" aria-label="인원"><button data-d="1" aria-label="인원 더하기">+</button></div></div>'+
   '<div class="row" style="margin-top:12px"><h3 style="margin:0;font-size:17px">진행자</h3><input class="leader" id="ld" value="'+esc(x.leader)+'" placeholder="이름"></div></div>'+
+  '<div class="card"><div class="row"><h3 style="margin:0;font-size:17px">현장 사진</h3><span style="font-size:13px;color:var(--mut)">'+photos.length+' / 3장</span></div>'+
+  '<div class="ph">'+photos.map(p=>'<div><img src="'+p.data+'" alt="현장 사진"><button data-delp="'+p.id+'" aria-label="사진 삭제">✕</button></div>').join('')+'</div>'+
+  (photos.length<3?'<label><input type="file" id="cam" accept="image/*" capture="environment" style="display:none"><span class="cam" style="display:flex;align-items:center;justify-content:center">사진 찍기</span></label>':'')+
+  '<div class="st" id="pst"></div></div>'+
   '<div class="shout">안전모 OK! 지게차 조심!<br>오늘도 무사고! 좋아, 좋아, 좋아!</div>'+
   '<div class="card"><h3 style="margin:0;font-size:17px">단톡 보고</h3><pre id="rep">'+esc(report())+'</pre><button class="copy" id="cp">보고 내용 복사</button><div class="st" id="st">입력하면 자동으로 서버에 저장됩니다</div></div>';
 }
@@ -170,6 +176,19 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 document.addEventListener('input',e=>{const t=e.target;if(!x)return;
   if(t.dataset.a)x[t.dataset.a+'a']=t.value;else if(t.id==='n')x.n=Math.max(0,parseInt(t.value)||0);else if(t.id==='ld')x.leader=t.value;else return;
   document.getElementById('rep').textContent=report();save()});
+/* ---------- 현장 사진 (최대 3장, 1280px JPEG로 줄여서 업로드) ---------- */
+function papi(method,path,body){return fetch(BACKEND_URL+'/tbm-m/'+path,{method,headers:Object.assign({'X-TBM-Key':KEY||'','X-TBM-Device':DID},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
+async function loadPhotos(){try{const r=await papi('GET','photos');if(r.ok)photos=await r.json()}catch(e){}}
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const M=1280,k=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+document.addEventListener('change',async e=>{if(e.target.id!=='cam'||!e.target.files||!e.target.files[0])return;
+  const ps=document.getElementById('pst');if(ps)ps.textContent='사진 올리는 중…';
+  try{const data=await shrink(e.target.files[0]);const r=await papi('POST','photo',{data});const j=await r.json().catch(()=>({}));
+    if(!r.ok){if(ps)ps.textContent=j.error||'사진 올리기 실패';return}
+    await loadPhotos();render();const p2=document.getElementById('pst');if(p2){p2.textContent='사진 저장됨';p2.className='st ok'}
+  }catch(er){if(ps)ps.textContent='사진 올리기 실패 · 다시 시도하세요'}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-delp]');if(!b)return;
+  if(!window.confirm('이 사진을 삭제할까요?'))return;
+  await papi('DELETE','photo/'+b.dataset.delp);await loadPhotos();render()});
 async function boot(){
   if(!KEY){noKey('등록되지 않은 휴대폰입니다');return}
   try{const r=await api('GET');const j=await r.json().catch(()=>({}));
@@ -181,6 +200,7 @@ async function boot(){
     document.getElementById('hd').textContent=(dt.getMonth()+1)+'월 '+dt.getDate()+'일 ('+W[dt.getDay()]+') · '+j.centerName;
     document.getElementById('ttl').textContent=j.zoneName+' TBM';
     document.getElementById('topic').innerHTML='<b>이번 주 주제 · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
+    await loadPhotos();
     render();
   }catch(e){main.innerHTML='<div class="card big">서버에 연결하지 못했습니다.<br>잠시 후 다시 열어 주세요.<br><span style="font-size:13px;color:var(--mut)">(처음 여는 시간대에는 서버가 깨어나는 데 30초쯤 걸릴 수 있습니다)</span></div>'}
 }
