@@ -178,7 +178,7 @@ let Z=ZDEF.filter(z=>z.k!=='test');
 const TESTZ={k:'test',n:'테스트',eq:'',pp:'',m:GENERIC};
 async function loadZones(){
   try{const r=await api('/tbm-zones/'+encodeURIComponent(center));if(!r.ok)return;const l=await r.json();
-    if(Array.isArray(l)&&l.length)Z=l.map(q=>{const b=ZDEF.find(d=>d.k===q.k);return {k:q.k,n:q.name,eq:q.eq||'',pp:q.pp||'',m:b?b.m:GENERIC}})}catch(e){}
+    if(Array.isArray(l))Z=l.map(q=>{const b=ZDEF.find(d=>d.k===q.k);return {k:q.k,n:q.name,eq:q.eq||'',pp:q.pp||'',m:b?b.m:GENERIC}})}catch(e){}
 }
 const C=[
  {k:'h',n:'건강상태',hint:'잠 부족 · 통증·약 복용 · 음주 해당자 확인',ph:'조치 예) 김○○ 운전 제외, 경작업 배치'},
@@ -292,7 +292,7 @@ function dash(){
   const rate=wks?Math.round(full/wks*100):0,mx=Math.max(1,...days.map(x=>x.n));
   const is=issues(d,Z.map(z=>z.k));
   return '<div class="banner"><div class="d">'+dlabel(d)+(d===TODAY?' · 오늘':'')+' · 매주 월요일 TBM'+'</div><div class="t">이번 주 주제 · '+tp[0]+'</div><div class="m">"'+tp[1]+'"</div></div>'+
-  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+rate+'%</div></div></div>'+
+  '<div class="kpis"><div class="kpi"><div class="l">체크 완료 구역</div><div class="v">'+doneN+' / '+Z.length+'</div></div><div class="kpi"><div class="l">참석 인원</div><div class="v">'+tot+'명</div></div><div class="kpi"><div class="l">이상 건수</div><div class="v" style="color:'+(badN?'#B33A12':'inherit')+'">'+badN+'건</div></div><div class="kpi"><div class="l">'+mm+'월 주간 TBM 완료율</div><div class="v" style="color:var(--mint-ink)">'+(Z.length?rate+'%':'-')+'</div></div></div>'+
   (Z.length?'':'<div class="card" style="text-align:center;padding:28px"><b style="font-size:16px">'+esc(centerName(center))+'에 등록된 파트가 없습니다</b><div class="sub" style="margin-top:6px">'+(isSuper?'위쪽 <b>파트장 휴대폰 등록</b> 탭 → <b>+ 파트 추가</b>에서 파트를 먼저 만들어 주세요.':'관리자에게 파트 등록을 요청하세요.')+'</div></div>')+
   '<div class="zones">'+Z.map(z=>{const x=cur(d,z.k),cls=!touched(x)?'none':bads(x)?'bad':'';
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="'+(isPartner?'':'눌러서 입력·수정')+'"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
