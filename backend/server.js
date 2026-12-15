@@ -522,7 +522,7 @@ app.delete("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
 app.get("/api/users/me", requireAuth, async (req, res) => {
   const user = await stmt.getUserById.get(req.user.id);
   if (!user) return res.status(404).json({ ok: false, error: "계정을 찾을 수 없습니다." });
-  res.json({ id: user.id, name: user.name, centerName: user.centerName, centerId: user.centerId || null, role: user.role });
+  res.json({ id: user.id, name: user.name, centerName: user.centerName, centerId: user.centerId || null, role: user.role, allCenters: hasAllCenters(user) });
 });
 
 // 내 담당 센터 지정/변경 (일반 계정이 일일보고 첫 로그인 시 직접 선택)
@@ -728,15 +728,19 @@ app.post("/api/daily/config", requireAuth, denyPartner, async (req, res) => {
 
 // ---------- 월별 휴무 계획표 (센터별) ----------
 // 관리자는 모든 센터, 일반 계정은 본인 담당 센터(centerId)만 읽고 수정할 수 있습니다.
+// 전체 센터 열람: 관리자 + (담당 센터 미지정 또는 소속/센터명에 "전체" 포함). 그 외는 담당 센터만.
+function hasAllCenters(u) {
+  return !!u && u.role === "admin" && (!u.centerId || /전체/.test(u.centerName || ""));
+}
 async function checkOffdayAccess(req, res, center) {
-  if (req.user.role === "admin") return true;
   const me = await stmt.getUserById.get(req.user.id);
+  if (hasAllCenters(me)) return true;
   if (!me || !me.centerId) {
     res.status(403).json({ ok: false, error: "담당 센터가 지정되지 않았습니다. 일일보고현황에서 담당 센터를 먼저 선택하세요." });
     return false;
   }
   if (me.centerId !== center) {
-    res.status(403).json({ ok: false, error: "담당 센터의 휴무표만 볼 수 있습니다." });
+    res.status(403).json({ ok: false, error: "소속 센터 기록만 볼 수 있습니다." });
     return false;
   }
   return true;
@@ -802,7 +806,8 @@ const zoneStmt = {
   maxOrd: P("SELECT COALESCE(MAX(ord), 0) AS m FROM tbm_zones WHERE center = ?"),
 };
 async function tbmZones(center) {
-  if ((await zoneStmt.any.get(center)).c === 0) {
+  // 기본 구역은 동서울만 자동 등록. 다른 센터(남오산 등)는 관리자가 파트를 새로 추가
+  if (center === "dongseoul" && (await zoneStmt.any.get(center)).c === 0) {
     let i = 0;
     for (const [k, name, eq, pp] of TBM_DEFAULT_ZONES) await zoneStmt.insert.run(center, k, name, eq, pp, ++i * 10);
   }
@@ -1004,6 +1009,7 @@ app.get("/api/tbm-zones/:center", requireAuth, async (req, res) => {
 const zoneText = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 app.post("/api/tbm-zones/:center", requireAuth, requireAdmin, async (req, res) => {
   const center = req.params.center;
+  if (!(await checkOffdayAccess(req, res, center))) return;
   const name = zoneText((req.body || {}).name, 20);
   if (!name) return res.status(400).json({ ok: false, error: "파트 이름을 입력하세요." });
   const list = await tbmZones(center);
@@ -1015,6 +1021,7 @@ app.post("/api/tbm-zones/:center", requireAuth, requireAdmin, async (req, res) =
 });
 app.put("/api/tbm-zones/:center/:k", requireAuth, requireAdmin, async (req, res) => {
   const { center, k } = req.params;
+  if (!(await checkOffdayAccess(req, res, center))) return;
   const z = await zoneStmt.get.get(center, k);
   if (!z || !z.active) return res.status(404).json({ ok: false, error: "파트를 찾을 수 없습니다." });
   const name = zoneText((req.body || {}).name, 20) || z.name;
@@ -1023,6 +1030,7 @@ app.put("/api/tbm-zones/:center/:k", requireAuth, requireAdmin, async (req, res)
 });
 app.delete("/api/tbm-zones/:center/:k", requireAuth, requireAdmin, async (req, res) => {
   const { center, k } = req.params;
+  if (!(await checkOffdayAccess(req, res, center))) return;
   await zoneStmt.deactivate.run(center, k);
   await devStmt.revokeZone.run(center, k); // 삭제한 파트의 휴대폰 등록도 해제
   res.json({ ok: true });

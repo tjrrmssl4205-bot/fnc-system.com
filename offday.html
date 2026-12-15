@@ -473,10 +473,12 @@ async function boot() {
   } catch (e) { if (e.message !== 'auth') setStatus('서버에 연결하지 못했습니다.'); return; }
 
   const badge = document.getElementById('centerBadge'), sel = document.getElementById('centerSelect');
-  if (me.role === 'admin') {
+  const allC = me.allCenters !== undefined ? me.allCenters : me.role === 'admin';
+  window.__allC = allC;
+  if (allC) {
     sel.innerHTML = centers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
     sel.hidden = false;
-    center = (pendingCenter && centers.some(c => c.id === pendingCenter)) ? pendingCenter : (centers[0] && centers[0].id);
+    center = (pendingCenter && centers.some(c => c.id === pendingCenter)) ? pendingCenter : ((me.centerId && centers.some(c => c.id === me.centerId)) ? me.centerId : (centers[0] && centers[0].id));
     sel.value = center;
     sel.addEventListener('change', () => { center = sel.value; loadCenter(); });
   } else {
@@ -484,7 +486,7 @@ async function boot() {
     center = me.centerId;
     if (!center) { setStatus('담당 센터가 지정되지 않았습니다. 일일보고현황에서 담당 센터를 먼저 선택하세요.'); return; }
   }
-  if (me.role === 'admin') badge.hidden = true;
+  if (allC) badge.hidden = true;
   await loadCenter();
 }
 
@@ -492,7 +494,7 @@ async function boot() {
 window.addEventListener('message', (e) => {
   if (!e.data || e.data.type !== 'fnc-set-center') return;
   if (!me) { pendingCenter = e.data.centerId; return; }
-  if (me.role !== 'admin' || !centers.some(c => c.id === e.data.centerId)) return;
+  if (!window.__allC || !centers.some(c => c.id === e.data.centerId)) return;
   center = e.data.centerId;
   document.getElementById('centerSelect').value = center;
   loadCenter();

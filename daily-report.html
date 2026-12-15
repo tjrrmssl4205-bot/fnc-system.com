@@ -453,7 +453,9 @@ async function boot(){
   applyRoleLock();
   renderAll();
   // 일반 계정인데 담당 센터가 아직 없으면, 먼저 고르게 합니다.
-  if (me && me.role !== 'admin' && !me.centerId) openCenterPicker(true);
+  if (me && !allC() && !me.centerId) openCenterPicker(true);
+  // 전체 열람 계정도 소속 센터가 있으면 그 센터를 첫 화면으로
+  if (me && allC() && me.centerId && view.center === 'all') { view.center = me.centerId; renderAll(); }
 }
 function setStatus(ok){
   live = ok;
@@ -462,7 +464,8 @@ function setStatus(ok){
 }
 
 /* ---------- filters & tabs ---------- */
-const isLocked = () => !!(me && me.role !== 'admin' && me.centerId);
+const allC = () => !!(me && (me.allCenters !== undefined ? me.allCenters : me.role === 'admin'));
+const isLocked = () => !!(me && !allC() && me.centerId);
 function renderFilters(){
   const ms = new Set(Object.values(src()).map(d => d.month)); ms.add(ymOf(TODAY));
   const list = [...ms].sort().reverse();
@@ -914,7 +917,7 @@ window.addEventListener('message', (e) => {
 
 /* ---------- 계정별 담당 센터 (일반 계정은 자기 센터만 보고 입력) ---------- */
 function applyRoleLock(){
-  const generalLocked = !!(me && me.role !== 'admin');
+  const generalLocked = !!(me && !allC());
   document.body.classList.toggle('role-general', generalLocked);
   document.body.classList.toggle('role-partner', !!(me && me.role === 'partner'));
   const badge = $('#my-center-badge'), changeBtn = $('#btn-change-center');

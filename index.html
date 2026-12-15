@@ -687,7 +687,7 @@
         <input type="hidden" id="accEditId" value="" />
         <div class="field"><label>센터 ID (로그인 ID)</label><input type="text" id="accId" /></div>
         <div class="field"><label>이름</label><input type="text" id="accName" /></div>
-        <div class="field"><label>소속/센터명 <span style="font-weight:400;">(소속사 계정은 업체명: JDH · HS · 두드림)</span></label><input type="text" id="accCenter" /></div>
+        <div class="field"><label>소속/센터명 <span style="font-weight:400;">(관리자 전체 열람 = <b>전체센터 관리</b> · 소속사 = 업체명 JDH·HS·두드림)</span></label><input type="text" id="accCenter" placeholder="예: 전체센터 관리 / 남오산 물류센터 / JDH" /></div>
         <div class="field"><label>권한</label>
           <select id="accRole"><option value="general">일반</option><option value="partner">소속사 (협력업체 · 일일보고/TBM 조회만)</option><option value="admin">관리자</option></select>
         </div>
@@ -788,7 +788,24 @@
     loadMemo();
     loadTodos();
     loadDailyEmbed();
-    if(role === 'admin') loadUsers();
+    if(role === 'admin') { loadUsers(); applyAdminScope(); }
+  }
+  // 관리자라도 소속/센터명이 '전체'가 아니면 소속 센터만: 센터 선택을 소속 센터로 고정
+  async function applyAdminScope(){
+    try{
+      const r = await fetch(BACKEND_URL + '/users/me', { headers: authHeaders() });
+      if(!r.ok) return;
+      const me = await r.json();
+      const sel = document.getElementById('adminCenterSelect');
+      if(!sel) return;
+      if(me.allCenters === false && me.centerId){
+        [...sel.options].forEach(o => { o.hidden = o.value !== me.centerId; });
+        sel.value = me.centerId; sel.disabled = true;
+        sel.closest('.center-select').querySelector('.k').textContent = '소속 센터';
+      } else if(me.centerId){
+        sel.value = me.centerId; // 전체 열람 관리자: 소속 센터를 기본으로
+      }
+    }catch(e){}
   }
 
   // 일일보고현황 메뉴 안에 '센터 일일 마감보고' 툴을 그대로 임베드 (로그인 토큰이 준비된 후에만 로드)
