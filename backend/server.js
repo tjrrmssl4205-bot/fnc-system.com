@@ -1016,7 +1016,8 @@ app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
 });
 
 // ---------- TBM 현장 사진 ----------
-const TBM_MAX_PHOTOS = 3;
+const TBM_MAX_PHOTOS = 3; // 휴대폰에서 올리는 사진 (파트·날짜당)
+const TBM_MAX_PHOTOS_TOTAL = 6; // 사이트 추가 업로드 포함 전체 (파트·날짜당)
 const photoStmt = {
   add: P("INSERT INTO tbm_photos (center, date, zone, data, createdAt) VALUES (?, ?, ?, ?, ?)"),
   count: P("SELECT COUNT(*) AS c FROM tbm_photos WHERE center = ? AND date = ? AND zone = ?"),
@@ -1051,6 +1052,30 @@ app.get("/api/tbm-photos/:center", requireAuth, async (req, res) => {
   if (DATE_RE.test(date)) return res.json(await photoStmt.listDate.all(req.params.center, date));
   if (MONTH_RE.test(month)) return res.json(await photoStmt.countMonth.all(req.params.center, month + "-%"));
   res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
+});
+
+// 사이트(PC)에서 현장 사진 추가 업로드 / 삭제 — 소속 센터만, 소속사는 불가, 일반 계정은 오늘만
+app.post("/api/tbm-photos/:center/:date/:zone", requireAuth, denyPartner, async (req, res) => {
+  const { center, date, zone } = req.params;
+  if (!(await checkOffdayAccess(req, res, center))) return;
+  if (!DATE_RE.test(date)) return res.status(400).json({ ok: false, error: "날짜 형식이 올바르지 않습니다." });
+  if (req.user.role !== "admin" && date !== todayKST()) return res.status(403).json({ ok: false, error: "지난 날짜 사진은 관리자만 올릴 수 있습니다." });
+  if (zone !== "test" && !(await tbmZone(center, zone))) return res.status(400).json({ ok: false, error: "등록되지 않은 파트입니다." });
+  const data = String((req.body || {}).data || "");
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) return res.status(400).json({ ok: false, error: "사진 형식이 올바르지 않습니다." });
+  if (data.length > 1500000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
+  if ((await photoStmt.count.get(center, date, zone)).c >= TBM_MAX_PHOTOS_TOTAL) {
+    return res.status(400).json({ ok: false, error: "파트별 사진은 하루 " + TBM_MAX_PHOTOS_TOTAL + "장까지입니다." });
+  }
+  await photoStmt.add.run(center, date, zone, data, new Date().toISOString());
+  res.json({ ok: true });
+});
+app.delete("/api/tbm-photos/:center/:date/:zone/:id", requireAuth, denyPartner, async (req, res) => {
+  const { center, date, zone } = req.params;
+  if (!(await checkOffdayAccess(req, res, center))) return;
+  if (req.user.role !== "admin" && date !== todayKST()) return res.status(403).json({ ok: false, error: "지난 날짜 사진은 관리자만 지울 수 있습니다." });
+  await photoStmt.del.run(parseInt(req.params.id, 10) || 0, center, date, zone);
+  res.json({ ok: true });
 });
 
 // ---------- TBM 구역(파트) 관리 ----------
