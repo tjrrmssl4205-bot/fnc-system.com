@@ -835,6 +835,16 @@ const zoneStmt = {
 };
 // 동서울 외 센터는 초기 상태(빈 파트)에서 센터별로 직접 세팅.
 // 예전에 자동으로 들어간 동서울 기본 파트 중, 점검 기록·QR이 없는 것만 정리 (기록 있는 파트는 보존)
+// 저장공간 관리: 6개월 지난 TBM 사진은 자동 삭제 (점검 기록은 그대로 보존)
+const TBM_PHOTO_KEEP_MONTHS = 6;
+async function purgeOldTbmPhotos() {
+  const t = new Date(Date.now() + 9 * 3600 * 1000);
+  t.setUTCMonth(t.getUTCMonth() - TBM_PHOTO_KEEP_MONTHS);
+  const cut = t.toISOString().slice(0, 10);
+  const r = await db.execute({ sql: "DELETE FROM tbm_photos WHERE date < ?", args: [cut] });
+  if (r.rowsAffected) console.log(`TBM 사진 정리: ${cut} 이전 ${r.rowsAffected}장 삭제`);
+}
+
 async function resetNonDongseoulDefaultZones() {
   const keys = TBM_DEFAULT_ZONES.map((z) => z[0]);
   const ph = keys.map(() => "?").join(",");
@@ -1017,7 +1027,7 @@ app.put("/api/tbm-m/today", requireDevice, async (req, res) => {
 
 // ---------- TBM 현장 사진 ----------
 const TBM_MAX_PHOTOS = 3; // 휴대폰에서 올리는 사진 (파트·날짜당)
-const TBM_MAX_PHOTOS_TOTAL = 6; // 사이트 추가 업로드 포함 전체 (파트·날짜당)
+const TBM_MAX_PHOTOS_TOTAL = 3; // 사이트 추가 업로드 포함 전체 (파트·날짜당) — 저장공간 절약
 const photoStmt = {
   add: P("INSERT INTO tbm_photos (center, date, zone, data, createdAt) VALUES (?, ?, ?, ?, ?)"),
   count: P("SELECT COUNT(*) AS c FROM tbm_photos WHERE center = ? AND date = ? AND zone = ?"),
@@ -1032,7 +1042,7 @@ app.get("/api/tbm-m/photos", requireDevice, async (req, res) => {
 app.post("/api/tbm-m/photo", requireDevice, async (req, res) => {
   const data = String((req.body || {}).data || "");
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) return res.status(400).json({ ok: false, error: "사진 형식이 올바르지 않습니다." });
-  if (data.length > 1500000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
+  if (data.length > 700000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
   const { center, zone } = req.dev;
   const date = todayKST();
   if ((await photoStmt.count.get(center, date, zone)).c >= TBM_MAX_PHOTOS) {
@@ -1063,7 +1073,7 @@ app.post("/api/tbm-photos/:center/:date/:zone", requireAuth, denyPartner, async 
   if (zone !== "test" && !(await tbmZone(center, zone))) return res.status(400).json({ ok: false, error: "등록되지 않은 파트입니다." });
   const data = String((req.body || {}).data || "");
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) return res.status(400).json({ ok: false, error: "사진 형식이 올바르지 않습니다." });
-  if (data.length > 1500000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
+  if (data.length > 700000) return res.status(400).json({ ok: false, error: "사진 용량이 너무 큽니다." });
   if ((await photoStmt.count.get(center, date, zone)).c >= TBM_MAX_PHOTOS_TOTAL) {
     return res.status(400).json({ ok: false, error: "파트별 사진은 하루 " + TBM_MAX_PHOTOS_TOTAL + "장까지입니다." });
   }
@@ -1165,6 +1175,8 @@ app.get("/api/list", async (req, res) => {
   await backfillLinkOrder();
   await seedDailyConfig();
   await resetNonDongseoulDefaultZones();
+  await purgeOldTbmPhotos();
+  setInterval(() => purgeOldTbmPhotos().catch((e) => console.error("사진 정리 실패", e)), 12 * 3600 * 1000);
   app.listen(PORT, () => {
     console.log(`Attendance dashboard backend listening on port ${PORT}`);
   });
