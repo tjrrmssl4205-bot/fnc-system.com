@@ -298,7 +298,7 @@ function dash(){
     return '<div class="zc '+cls+(editZone===z.k?' sel':'')+'" data-ez="'+z.k+'" title="'+(isPartner?'':'눌러서 입력·수정')+'"><div class="t"><span>'+z.n+'</span><span>'+(touched(x)?(+x.n||0)+'명':'-')+'</span></div>'+C.map(c=>{const v=x?x[c.k]:'';return '<div class="r"><span>'+c.n.replace(' 점검리스트','').replace(' 착용','')+'</span><span class="'+(v==='g'?'g':v==='b'?'b':'n')+'">'+(v==='g'?'양호':v==='b'?'이상':'미체크')+'</span></div>'}).join('')+
     '<div class="who">'+(touched(x)?'진행 '+esc(x.leader||'-')+' · '+(startTime(x)?'교육 '+eduRange(startTime(x))+' (10분)':'휴대폰 입력 없음')+(photoCnt[d+'_'+z.k]?' · 사진 '+photoCnt[d+'_'+z.k]+'장':''):'기록 없음')+'</div></div>'}).join('')+'</div>'+
   (editZone?'<div class="card"><h2>'+Z.find(z=>z.k===editZone).n+' 입력·수정 (관리자)</h2>'+checkForm(d,Z.find(z=>z.k===editZone))+'<button data-ez="">닫기</button></div>':'')+
-  '<div class="card" id="phcard"><h2>현장 사진 <span class="sub" style="font-weight:400">· 구역별 최대 3장</span></h2><div id="phbox" class="sub">불러오는 중…</div></div>'+
+  '<div class="card" id="phcard"><h2>현장 사진 <span class="sub" style="font-weight:400">· 휴대폰 3장 + 사이트 추가 (파트별 하루 6장까지)</span></h2>'+photoUp(d)+'<div id="phbox" class="sub">불러오는 중…</div></div>'+
   '<div class="two"><div class="card"><h2>'+mm+'월 일별 참석 인원 <span class="sub" style="font-weight:400">· 주황 = 이상 있었던 날</span></h2><div class="bars">'+days.map(x=>'<div class="'+(x.ds===d?'today':'')+'" title="'+x.i+'일 '+x.n+'명'+(x.b?' · 이상 '+x.b:'')+'"><span class="'+(x.b?'x':'')+'" style="height:'+Math.round(x.n/mx*100)+'%"></span><i>'+(x.i%5===1||x.ds===d?x.i:'')+'</i></div>').join('')+'</div></div>'+
   '<div class="card"><h2>이상·조치</h2><div class="lst">'+(is.length?is.map(i=>'<div><span class="b">'+esc(i.z+' · '+i.c)+'</span><span>'+esc(i.a)+'</span></div>').join(''):'<div><span class="g">이상 없음</span><span></span></div>')+'</div>'+
   '<h2 style="margin-top:16px">'+mm+'월 이상 누적</h2><div class="lst">'+C.map(c=>'<div><span>'+c.n+'</span><span>'+cat[c.k]+'건</span></div>').join('')+'</div></div></div>'+
@@ -385,10 +385,32 @@ async function devAct(kind,zone){
   }catch(e){if(m)m.textContent='서버 연결 실패'}
 }
 
+/* 사이트에서 사진 추가 업로드 (소속사 제외, 일반 계정은 오늘만) */
+let phZone='';
+const canPhoto=d=>!isPartner&&(isSuper||d===TODAY);
+function photoUp(d){if(!canPhoto(d)||!Z.length)return '';
+  return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><select id="phZone">'+Z.map(z=>'<option value="'+z.k+'"'+(z.k===phZone?' selected':'')+'>'+esc(z.n)+'</option>').join('')+'</select>'+
+  '<label style="cursor:pointer"><input type="file" id="phFile" accept="image/*" multiple style="display:none"><span style="display:inline-block;padding:7px 14px;border-radius:8px;background:var(--mint,#3ccfb0);color:#0e2a25;font-weight:700">＋ 사진 추가 업로드</span></label><span id="phMsg" class="sub"></span></div>'}
+function shrinkImg(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const M=1280,k=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('img'))};im.src=u})}
+document.addEventListener('change',async e=>{if(e.target.id!=='phFile'||!e.target.files||!e.target.files.length)return;
+  const d=day,zk=phZone=document.getElementById('phZone').value,files=[...e.target.files],msg=()=>document.getElementById('phMsg');let ok=0,err='';
+  for(let i=0;i<files.length;i++){if(msg())msg().textContent='올리는 중… '+(i+1)+'/'+files.length;
+    try{const data=await shrinkImg(files[i]);const r=await api('/tbm-photos/'+encodeURIComponent(center)+'/'+d+'/'+zk,{method:'POST',body:JSON.stringify({data})});
+      if(r.ok)ok++;else{err=((await r.json().catch(()=>({}))).error)||'업로드 실패';break}}catch(x){err='사진을 읽을 수 없습니다.';break}}
+  e.target.value='';await loadPhotosDay(d,true);loadPhotoCounts(d.slice(0,7));render();
+  setTimeout(()=>{const m=document.getElementById('phMsg');if(m)m.textContent=(ok?ok+'장 올렸습니다. ':'')+err},50);
+});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-phdel]');if(!b)return;e.preventDefault();
+  if(!window.confirm('이 사진을 삭제할까요?'))return;const [zk,id]=b.dataset.phdel.split('|');
+  const r=await api('/tbm-photos/'+encodeURIComponent(center)+'/'+day+'/'+zk+'/'+id,{method:'DELETE'});
+  if(!r.ok){window.alert(((await r.json().catch(()=>({}))).error)||'삭제 실패')}
+  await loadPhotosDay(day,true);loadPhotoCounts(day.slice(0,7));render();
+});
+
 async function fillPhotos(d){
   const l=await loadPhotosDay(d);const box=document.getElementById('phbox');if(!box||d!==day)return;
   if(!l.length){box.textContent='등록된 사진이 없습니다.';return}
-  box.className='';box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+l.map(p=>{const z=Z.find(q=>q.k===p.zone);return '<a href="'+p.data+'" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="'+p.data+'" alt="" style="width:150px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block"><div class="sub" style="margin-top:3px">'+esc(z?z.n:p.zone)+' · '+hm(p.createdAt)+'</div></a>'}).join('')+'</div>';
+  box.className='';box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap">'+l.map(p=>{const z=Z.find(q=>q.k===p.zone);return '<div style="position:relative">'+(canPhoto(d)?'<button data-phdel="'+p.zone+'|'+p.id+'" title="삭제" style="position:absolute;top:4px;right:4px;z-index:1;width:24px;height:24px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:24px;cursor:pointer">✕</button>':'')+'<a href="'+p.data+'" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="'+p.data+'" alt="" style="width:150px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block"><div class="sub" style="margin-top:3px">'+esc(z?z.n:p.zone)+' · '+hm(p.createdAt)+'</div></a></div>'}).join('')+'</div>';
 }
 /* ---------- Word 기록부 ---------- */
 function loadDocx(){return window.docx?Promise.resolve(window.docx):new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';s.onload=()=>window.docx?ok(window.docx):no(new Error('lib'));s.onerror=no;document.head.appendChild(s)})}
