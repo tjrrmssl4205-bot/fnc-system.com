@@ -43,6 +43,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #2BB39A;outline-offse
 <header><div class="d" id="hd">불러오는 중…</div><h1 id="ttl">TBM 안전점검</h1><div class="topic" id="topic"></div></header>
 <main id="main"></main>
 </div>
+<script src="tbm-ments.js"></script>
 <script>
 const GENERIC=[
   '어젯밤 잠 충분히 주무셨습니까? 몸 안 좋은 분은 지금 말해 주세요. 안전모·안전화 착용 확인합니다.',
@@ -161,7 +162,7 @@ function noKey(msg){document.getElementById('hd').textContent='FnC 물류센터'
   main.innerHTML='<div class="card big"><b style="font-size:18px">'+esc(msg)+'</b><br><span style="color:var(--mut);font-size:15px">소장님께 받은 <b>TBM 등록 QR</b>을 휴대폰 카메라로 한 번만 찍어 주세요.<br>그다음부터는 이 화면이 자동으로 열립니다.</span></div>'}
 const done=()=>x&&C.every(c=>x[c.k]);
 const bads=()=>x?C.filter(c=>x[c.k]==='b').length:0;
-function report(){const dt=new Date(info.date+'T00:00'),tp=TP[doyOf(info.date)%TP.length];
+function report(){const dt=new Date(info.date+'T00:00'),tp=TBM_M.topic(info.date);
   let t='['+(dt.getMonth()+1)+'/'+dt.getDate()+'('+W[dt.getDay()]+') '+info.zoneName+' TBM]\n주제 : '+tp[0]+'\n· '+info.zoneName+' '+(+x.n||0)+'명 '+(done()?(bads()?'이상 '+bads():'양호'):'미체크')+(x.leader?' ('+x.leader+')':'')+'\n';
   const is=C.filter(c=>x[c.k]==='b');if(is.length){t+='[이상·조치]\n';is.forEach(c=>t+='- '+c.n+' : '+(x[c.k+'a']||'조치 미기재')+'\n')}else t+='이상 없음\n';return t.trim()}
 function setSt(t,cls){const s=document.getElementById('st');if(s){s.textContent=t;s.className='st '+(cls||'')}}
@@ -171,7 +172,7 @@ function save(){clearTimeout(timer);setSt('저장 중…');timer=setTimeout(asyn
     setSt(r.ok?'서버 저장됨 · '+new Date().toTimeString().slice(0,5):(j.error||'저장 실패'),r.ok?'ok':'bad');
   }catch(e){setSt('저장 실패 · 인터넷 연결을 확인하세요','bad')}timer=null},600)}
 function render(){
-  const z=Z,m=z.m[doyOf(info.date)%z.m.length];
+  const z=Z,m=TBM_M.ment(info.zone||z.k,info.date);
   main.innerHTML='<div class="ment">"'+m+'"</div>'+C.map(c=>{const v=x[c.k],hint=c.hint||(c.k==='e'?z.eq:z.pp);
     return '<div class="card ck"><h3>'+c.n+'</h3><div class="hint">'+hint+'</div><div class="tg"><button data-c="'+c.k+'" data-v="g" class="'+(v==='g'?'g':'')+'">양호</button><button data-c="'+c.k+'" data-v="b" class="'+(v==='b'?'b':'')+'">이상</button></div>'+
     (v==='b'?'<input class="act" data-a="'+c.k+'" value="'+esc(x[c.k+'a'])+'" placeholder="'+c.ph+'">':'')+'</div>'}).join('')+
@@ -192,10 +193,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 document.addEventListener('input',e=>{const t=e.target;if(!x)return;
   if(t.dataset.a)x[t.dataset.a+'a']=t.value;else if(t.id==='n')x.n=Math.max(0,parseInt(t.value)||0);else if(t.id==='ld')x.leader=t.value;else return;
   document.getElementById('rep').textContent=report();save()});
-/* ---------- 현장 사진 (최대 3장, 1280px JPEG로 줄여서 업로드) ---------- */
+/* ---------- 현장 사진 (최대 3장, 1024px JPEG로 줄여서 업로드) ---------- */
 function papi(method,path,body){return fetch(BACKEND_URL+'/tbm-m/'+path,{method,headers:Object.assign({'X-TBM-Key':KEY||'','X-TBM-Device':DID},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined})}
 async function loadPhotos(){try{const r=await papi('GET','photos');if(r.ok)photos=await r.json()}catch(e){}}
-function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const M=1280,k=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const M=1024,k=Math.min(1,M/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.6))};im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
 document.addEventListener('change',async e=>{if(e.target.id!=='cam'||!e.target.files||!e.target.files[0])return;
   const ps=document.getElementById('pst');if(ps)ps.textContent='사진 올리는 중…';
   try{const data=await shrink(e.target.files[0]);const r=await papi('POST','photo',{data});const j=await r.json().catch(()=>({}));
@@ -212,10 +213,10 @@ async function boot(){
     if(r.status===403&&j.full){main.innerHTML='<div class="card big"><b style="font-size:18px">등록 인원 초과</b><br>'+esc(j.error)+'</div>';return}
     if(!r.ok){main.innerHTML='<div class="card big">'+esc(j.error||'불러오지 못했습니다')+'</div>';return}
     info=j;{const b=ZONES.find(z=>z.k===j.zone)||{k:j.zone,eq:'',pp:'',m:GENERIC};Z=Object.assign({},b,{n:j.zoneName||b.n,eq:j.eq||b.eq,pp:j.pp||b.pp})}x=Object.assign({h:'',e:'',p:'',ha:'',ea:'',pa:'',n:0,leader:ls('fnc_tbm_leader')||''},j.data||{});
-    const dt=new Date(j.date+'T00:00'),tp=TP[doyOf(j.date)%TP.length];
+    const dt=new Date(j.date+'T00:00'),tp=TBM_M.topic(j.date);
     document.getElementById('hd').textContent=(dt.getMonth()+1)+'월 '+dt.getDate()+'일 ('+W[dt.getDay()]+') · '+j.centerName;
     document.getElementById('ttl').textContent=j.zoneName+' TBM';
-    document.getElementById('topic').innerHTML='<b>이번 주 주제 · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
+    document.getElementById('topic').innerHTML='<b>'+(TBM_M.isDaily(j.date)?'오늘의 주제':'이번 주 주제')+' · '+esc(tp[0])+'</b><br>"'+esc(tp[1])+'"';
     await loadPhotos();
     render();
   }catch(e){main.innerHTML='<div class="card big">서버에 연결하지 못했습니다.<br>잠시 후 다시 열어 주세요.<br><span style="font-size:13px;color:var(--mut)">(처음 여는 시간대에는 서버가 깨어나는 데 30초쯤 걸릴 수 있습니다)</span></div>'}
