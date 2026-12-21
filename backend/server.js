@@ -185,7 +185,7 @@ await db.execute(`
     lastUsedAt TEXT
   )
 `);
-// 등록 QR 1개당 사용하는 휴대폰 (최대 3대)
+// 등록 QR 1개당 사용하는 휴대폰 (최대 6대)
 await db.execute(`
   CREATE TABLE IF NOT EXISTS tbm_device_phones (
     code TEXT NOT NULL,
@@ -936,7 +936,7 @@ const devStmt = {
   phoneClear: P("DELETE FROM tbm_device_phones WHERE code = ?"),
   phoneCountsCenter: P("SELECT p.code AS code, COUNT(*) AS c FROM tbm_device_phones p JOIN tbm_devices d ON d.code = p.code WHERE d.center = ? AND d.revoked = 0 GROUP BY p.code"),
 };
-const TBM_MAX_PHONES = 3; // QR 1개로 등록할 수 있는 휴대폰 수
+const TBM_MAX_PHONES = 6; // QR 1개로 등록할 수 있는 휴대폰 수
 app.get("/api/tbm-dev/:center", requireAuth, denyPartner, async (req, res) => {
   if (!(await checkOffdayAccess(req, res, req.params.center))) return;
   const list = await devStmt.listCenter.all(req.params.center);
@@ -971,7 +971,7 @@ async function requireDevice(req, res, next) {
   const dev = await devStmt.get.get(code);
   if (!dev) return res.status(401).json({ ok: false, error: "등록이 해제된 휴대폰입니다. 소장님께 새 등록 QR을 받아 주세요." });
   if (!(await tbmZone(dev.center, dev.zone))) return res.status(401).json({ ok: false, error: "삭제된 구역입니다. 소장님께 새 등록 QR을 받아 주세요." });
-  // 휴대폰 식별값(브라우저에 저장된 임의값)으로 QR 1개당 최대 3대까지만 허용
+  // 휴대폰 식별값(브라우저에 저장된 임의값)으로 QR 1개당 최대 6대까지만 허용
   const did = String(req.headers["x-tbm-device"] || "");
   if (!/^[0-9a-f]{16,64}$/.test(did)) return res.status(400).json({ ok: false, error: "화면을 새로고침해 주세요." });
   const now = new Date().toISOString();
