@@ -151,7 +151,7 @@ const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null
 /* 등록 링크(#k=코드)로 들어오면 키를 저장하고 주소에서 지움 */
 (function(){const m=location.hash.match(/k=([0-9a-f]{36})/);if(m){ls('fnc_tbm_key',m[1]);history.replaceState(null,'',location.pathname)}})();
 const KEY=ls('fnc_tbm_key');
-/* 휴대폰 식별값: QR 1개당 3대까지 등록 */
+/* 휴대폰 식별값: QR 1개당 6대까지 등록 */
 let DID=ls('fnc_tbm_did');
 if(!DID||!/^[0-9a-f]{32}$/.test(DID)){const a=new Uint8Array(16);crypto.getRandomValues(a);DID=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');ls('fnc_tbm_did',DID)}
 let info=null,x=null,timer=null,Z=null,photos=[];
